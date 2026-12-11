@@ -1,0 +1,236 @@
+/* OpenXTerm Workspace — Xterminal-style SSH Terminal + SFTP + Live Telemetry Sidebar */
+
+.mode-switch{
+  display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);margin-left:10px;
+}
+.mode-switch button{
+  border:0;background:transparent;color:var(--sub);font:inherit;font-size:12.5px;font-weight:600;
+  padding:5px 13px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.16s;
+}
+.mode-switch button:hover{color:var(--txt)}
+.mode-switch button.on{
+  color:#061121;background:linear-gradient(135deg,#4fd1ff,#9a8cff);
+  box-shadow:0 4px 14px -4px rgba(79,209,255,.55);
+}
+
+/* Quick terminal/SFTP buttons inside Server Monitor cards */
+.node-quick-acts{display:inline-flex;align-items:center;gap:6px}
+.qbtn{
+  border:1px solid var(--line);background:rgba(79,209,255,.08);color:#b7ecff;
+  font:inherit;font-size:11.5px;font-weight:550;padding:3px 9px;border-radius:7px;cursor:pointer;transition:.15s;
+}
+.qbtn:hover{background:rgba(79,209,255,.22);border-color:rgba(79,209,255,.5);color:#fff}
+.qbtn.sftp{background:rgba(154,140,255,.10);color:#d7d0ff}
+.qbtn.sftp:hover{background:rgba(154,140,255,.24);border-color:rgba(154,140,255,.5);color:#fff}
+
+/* Workspace full-height shell */
+#workspaceView{
+  height:calc(100vh - 61px);
+  display:grid;
+  grid-template-columns:256px minmax(0,1fr) 292px;
+  overflow:hidden;
+  background:#060911;
+}
+#workspaceView.no-right{grid-template-columns:256px minmax(0,1fr) 0}
+#workspaceView.no-left{grid-template-columns:0 minmax(0,1fr) 292px}
+#workspaceView.no-left.no-right{grid-template-columns:0 minmax(0,1fr) 0}
+
+/* Left Server Sidebar */
+.ws-left{
+  display:flex;flex-direction:column;border-right:1px solid var(--line);
+  background:rgba(10,14,26,.85);overflow:hidden;min-width:0;
+}
+.ws-left-head{padding:12px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.ws-left-head input{
+  width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:9px;
+  padding:7px 10px;color:var(--txt);font:inherit;font-size:12.5px;outline:none;
+}
+.ws-left-head input:focus{border-color:rgba(79,209,255,.55)}
+.ws-local-btn{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 11px;border-radius:10px;border:1px solid rgba(62,230,168,.3);
+  background:rgba(62,230,168,.09);color:#b7ffdf;font:inherit;font-size:12.5px;font-weight:600;
+  cursor:pointer;transition:.16s;
+}
+.ws-local-btn:hover{background:rgba(62,230,168,.18);border-color:rgba(62,230,168,.55)}
+.ws-srv-scroll{flex:1;overflow-y:auto;padding:8px}
+.ws-grp-lbl{font-size:11px;color:var(--mute);font-weight:650;text-transform:uppercase;letter-spacing:.5px;padding:8px 6px 4px}
+.ws-srv-item{
+  padding:9px 10px;border-radius:11px;border:1px solid transparent;margin-bottom:5px;
+  background:rgba(255,255,255,.025);cursor:pointer;transition:.15s;
+}
+.ws-srv-item:hover{background:rgba(255,255,255,.06);border-color:rgba(79,209,255,.28)}
+.ws-srv-item.active{background:rgba(79,209,255,.11);border-color:rgba(79,209,255,.45)}
+.ws-srv-top{display:flex;align-items:center;gap:7px}
+.ws-srv-top .nm{font-size:13px;font-weight:600;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.ws-srv-top .acts{display:flex;gap:4px;opacity:.72}
+.ws-srv-item:hover .ws-srv-top .acts{opacity:1}
+.ws-ico-btn{
+  border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--txt);
+  border-radius:6px;width:24px;height:22px;font-size:12px;cursor:pointer;display:grid;place-items:center;
+}
+.ws-ico-btn:hover{background:rgba(79,209,255,.24);border-color:rgba(79,209,255,.5)}
+.ws-srv-sub{font-size:11.5px;color:var(--mute);margin-top:2px;display:flex;justify-content:space-between;gap:6px}
+.ws-srv-bars{display:flex;gap:6px;margin-top:6px;font-size:10.5px;color:var(--sub)}
+.ws-srv-bars span{
+  padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06);
+}
+.ws-left-foot{padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:8px}
+.ws-left-foot button{flex:1}
+
+/* Center Terminal + SFTP Column */
+.ws-center{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:#070b14}
+.ws-tabbar{
+  display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);
+  background:rgba(12,17,30,.92);min-height:42px;
+}
+.ws-tabs{display:flex;align-items:center;gap:5px;overflow-x:auto;flex:1;scrollbar-width:none}
+.ws-tabs::-webkit-scrollbar{display:none}
+.ws-tab{
+  display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 11px;border-radius:9px;
+  border:1px solid var(--line);background:rgba(255,255,255,.035);color:var(--sub);
+  font-size:12.5px;cursor:pointer;white-space:nowrap;max-width:210px;transition:.14s;
+}
+.ws-tab:hover{color:var(--txt);background:rgba(255,255,255,.07)}
+.ws-tab.on{color:#fff;background:rgba(79,209,255,.14);border-color:rgba(79,209,255,.45)}
+.ws-tab .tname{overflow:hidden;text-overflow:ellipsis}
+.ws-tab .tclose{
+  border:0;background:transparent;color:var(--mute);cursor:pointer;font-size:13px;line-height:1;
+  width:18px;height:18px;border-radius:5px;display:grid;place-items:center;
+}
+.ws-tab .tclose:hover{background:rgba(255,92,122,.22);color:#ff9fb1}
+.ws-tools{display:flex;align-items:center;gap:5px;flex:none}
+.ws-tbtn{
+  border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--sub);
+  font:inherit;font-size:12px;padding:4px 9px;border-radius:7px;cursor:pointer;transition:.14s;white-space:nowrap;
+}
+.ws-tbtn:hover{color:var(--txt);background:rgba(255,255,255,.1)}
+.ws-tbtn.on{color:var(--cyan);border-color:rgba(79,209,255,.45);background:rgba(79,209,255,.12)}
+
+/* Terminal Stage */
+.ws-term-stage{flex:1;min-height:140px;position:relative;overflow:hidden;background:#070a12}
+.ws-term-pane{position:absolute;inset:0;padding:8px 10px;display:none}
+.ws-term-pane.on{display:block}
+.ws-term-pane .xterm{height:100%}
+.ws-empty{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:24px;color:var(--sub);gap:12px;
+}
+.ws-empty h3{font-size:19px;color:var(--txt)}
+.ws-empty p{max-width:460px;font-size:13px;line-height:1.6}
+.ws-empty-acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px}
+
+/* Interactive Password Prompt Overlay */
+.ws-pw-overlay{
+  position:absolute;inset:0;z-index:10;background:rgba(7,10,18,.86);backdrop-filter:blur(6px);
+  display:none;align-items:center;justify-content:center;padding:20px;
+}
+.ws-pw-overlay.show{display:flex}
+.ws-pw-card{
+  width:min(400px,92%);background:#12192b;border:1px solid rgba(79,209,255,.3);border-radius:16px;
+  padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+.ws-pw-card h4{margin:0 0 8px;font-size:15px}
+.ws-pw-card p{margin:0 0 12px;font-size:12.5px;color:var(--sub)}
+.ws-pw-card input{
+  width:100%;padding:9px 11px;border-radius:9px;border:1px solid var(--line);
+  background:#070b14;color:var(--txt);font:inherit;margin-bottom:12px;outline:none;
+}
+.ws-pw-card input:focus{border-color:var(--cyan)}
+.ws-pw-card .row{display:flex;justify-content:flex-end;gap:8px}
+
+/* Bottom SFTP Drawer */
+.ws-sftp{
+  height:290px;min-height:180px;max-height:55vh;border-top:1px solid var(--line);
+  background:#0a0f1c;display:flex;flex-direction:column;overflow:hidden;
+}
+.ws-sftp.drag-over{outline:2px dashed var(--cyan);outline-offset:-4px;background:rgba(79,209,255,.08)}
+.ws-sftp-bar{
+  display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);
+  background:rgba(255,255,255,.025);flex-wrap:wrap;
+}
+.ws-sftp-srv{font-size:12px;font-weight:650;color:var(--cyan);padding:3px 8px;border-radius:6px;background:rgba(79,209,255,.1)}
+.ws-sftp-path{
+  flex:1;min-width:160px;background:#070b14;border:1px solid var(--line);border-radius:7px;
+  padding:4px 9px;color:var(--txt);font-family:ui-monospace,Consolas,monospace;font-size:12px;outline:none;
+}
+.ws-sftp-path:focus{border-color:var(--cyan)}
+.ws-sftp-filter{
+  width:130px;background:#070b14;border:1px solid var(--line);border-radius:7px;
+  padding:4px 8px;color:var(--txt);font-size:12px;outline:none;
+}
+.ws-sftp-body{flex:1;overflow:auto}
+.ws-sftp table{width:100%;border-collapse:collapse;font-size:12.5px}
+.ws-sftp th{position:sticky;top:0;background:#0e1526;z-index:2;padding:6px 10px;font-size:11.5px;color:var(--mute)}
+.ws-sftp td{padding:5px 10px;border-bottom:1px solid rgba(255,255,255,.04)}
+.ws-sftp tr:hover td{background:rgba(79,209,255,.05)}
+.sftp-name{display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--txt);font-weight:500}
+.sftp-name.dir{color:#7ee0ff}
+.sftp-acts{display:flex;gap:4px;justify-content:flex-end}
+
+/* Right Panel: Live Telemetry + Snippets */
+.ws-right{
+  display:flex;flex-direction:column;border-left:1px solid var(--line);
+  background:rgba(10,14,26,.9);overflow:hidden;min-width:0;
+}
+.ws-right-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding:6px;gap:6px}
+.ws-right-tabs button{
+  border:1px solid transparent;background:transparent;color:var(--sub);font:inherit;font-size:12px;font-weight:600;
+  padding:6px 8px;border-radius:8px;cursor:pointer;
+}
+.ws-right-tabs button.on{background:rgba(79,209,255,.14);border-color:rgba(79,209,255,.35);color:#fff}
+.ws-right-body{flex:1;overflow-y:auto;padding:12px}
+
+.mini-stat{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.mini-stat-hd{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:6px}
+.mini-stat-hd b{color:var(--txt);font-weight:650}
+.mini-gpu-row{padding:7px 0;border-top:1px solid var(--line);font-size:11.5px}
+.mini-gpu-row:first-child{border-top:0;padding-top:0}
+
+/* Snippets */
+.snip-grp{font-size:11px;color:var(--cyan);font-weight:650;margin:10px 0 6px}
+.snip-item{
+  padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03);
+  margin-bottom:6px;cursor:pointer;transition:.14s;position:relative;
+}
+.snip-item:hover{border-color:rgba(79,209,255,.45);background:rgba(79,209,255,.09)}
+.snip-item .sn{font-size:12.5px;font-weight:600;color:var(--txt);padding-right:22px}
+.snip-item .sc{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snip-del{
+  position:absolute;top:6px;right:6px;border:0;background:transparent;color:var(--mute);
+  cursor:pointer;font-size:12px;width:20px;height:20px;border-radius:5px;
+}
+.snip-del:hover{background:rgba(255,92,122,.2);color:#ff9fb1}
+
+/* Inline SFTP File Editor Modal */
+.editor-backdrop{
+  position:fixed;inset:0;z-index:130;background:rgba(4,7,14,.8);backdrop-filter:blur(8px);
+  display:none;align-items:center;justify-content:center;padding:20px;
+}
+.editor-backdrop.show{display:flex}
+.editor-box{
+  width:min(960px,96vw);height:min(84vh,780px);background:#0d1323;
+  border:1px solid rgba(79,209,255,.28);border-radius:16px;display:flex;flex-direction:column;
+  overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.7);
+}
+.editor-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;
+  border-bottom:1px solid var(--line);background:rgba(255,255,255,.025);
+}
+.editor-head .epath{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-ta{
+  flex:1;width:100%;border:0;background:#070a12;color:#e6edf8;padding:14px 16px;resize:none;outline:none;
+  font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4;
+}
+.editor-foot{
+  display:flex;align-items:center;justify-content:space-between;padding:10px 16px;
+  border-top:1px solid var(--line);font-size:12px;color:var(--sub);background:rgba(0,0,0,.22);
+}
+
+@media (max-width:1024px){
+  #workspaceView{grid-template-columns:210px minmax(0,1fr) 0}
+}
+@media (max-width:720px){
+  #workspaceView{grid-template-columns:0 minmax(0,1fr) 0}
+}

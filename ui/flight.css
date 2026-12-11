@@ -1,0 +1,97 @@
+/* AeroOps Flight Orchestrator & ROS 1 Visualization View */
+#flightView{
+  padding:16px 24px 36px;
+  max-width:1680px;
+  margin:0 auto;
+}
+.fl-topbar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:16px;margin-bottom:16px;
+  background:linear-gradient(135deg,rgba(79,209,255,.09),rgba(154,140,255,.08));
+  border:1px solid rgba(79,209,255,.22);
+}
+.fl-topbar label{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);font-weight:600}
+.fl-select,.fl-input{
+  background:#09101f;border:1px solid var(--line);border-radius:9px;
+  padding:6px 10px;color:var(--txt);font:inherit;font-size:12.5px;outline:none;
+}
+.fl-select:focus,.fl-input:focus{border-color:var(--cyan)}
+.fl-badges{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.fl-badge{
+  font-size:11.5px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(255,255,255,.04);color:var(--sub);white-space:nowrap;
+}
+.fl-badge.ok{color:var(--green);border-color:rgba(62,230,168,.4);background:rgba(62,230,168,.11)}
+.fl-badge.warn{color:var(--amber);border-color:rgba(255,181,71,.4);background:rgba(255,181,71,.11)}
+.fl-badge.off{color:var(--mute)}
+
+.fl-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1120px){.fl-grid{grid-template-columns:1fr}}
+
+.fl-card{
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px;
+  margin-bottom:16px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 16px 32px -22px rgba(0,0,0,.6);
+}
+.fl-card-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.fl-card-hd h3{font-size:14.5px;font-weight:650;margin:0;display:flex;align-items:center;gap:8px}
+.fl-card-hd .sub{font-size:12px;color:var(--sub)}
+
+.fl-mission-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.fl-win-list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.fl-win-row{
+  display:grid;grid-template-columns:24px 110px 58px minmax(0,1fr) auto;gap:8px;align-items:center;
+  padding:8px 10px;border-radius:11px;background:rgba(255,255,255,.03);border:1px solid var(--line);
+}
+.fl-win-row.disabled{opacity:.55}
+.fl-win-row input[type="text"],.fl-win-row input[type="number"]{
+  width:100%;background:#070b14;border:1px solid var(--line);border-radius:7px;
+  padding:5px 8px;color:var(--txt);font-size:12px;outline:none;
+}
+.fl-win-row input.cmd-in{font-family:ui-monospace,Consolas,monospace;color:#cde4ff}
+.fl-win-row input:focus{border-color:var(--cyan)}
+.fl-win-acts{display:flex;align-items:center;gap:5px}
+
+.fl-launch-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)}
+.fl-btn-go{
+  padding:9px 18px;border-radius:10px;border:0;cursor:pointer;font:inherit;font-size:13px;font-weight:650;
+  color:#061121;background:linear-gradient(135deg,#3ee6a8,#4fd1ff);box-shadow:0 6px 20px -6px rgba(62,230,168,.55);
+}
+.fl-btn-go:hover{filter:brightness(1.08)}
+.fl-btn-stop{
+  padding:9px 16px;border-radius:10px;border:1px solid rgba(255,92,122,.45);cursor:pointer;
+  font:inherit;font-size:13px;font-weight:600;color:#ff9fb1;background:rgba(255,92,122,.12);
+}
+.fl-btn-stop:hover{background:rgba(255,92,122,.24)}
+
+.fl-log-box{
+  background:#060911;border:1px solid var(--line);border-radius:11px;padding:12px;
+  font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfe4ff;
+  min-height:170px;max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;
+}
+
+.fl-url-box{
+  display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;
+  background:#070b14;border:1px solid var(--line);margin:8px 0;
+}
+.fl-url-box code{flex:1;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.fl-video-stage{
+  margin-top:10px;border-radius:12px;border:1px solid var(--line);background:#050810;
+  min-height:220px;display:grid;place-items:center;overflow:hidden;position:relative;
+}
+.fl-video-stage img{max-width:100%;max-height:340px;display:block;object-fit:contain}
+.fl-video-empty{color:var(--mute);font-size:12.5px;text-align:center;padding:24px}
+
+.fl-topics-wrap{max-height:230px;overflow:auto;display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.fl-topic-chip{
+  font-family:ui-monospace,Consolas,monospace;font-size:11.5px;padding:4px 9px;border-radius:8px;
+  border:1px solid var(--line);background:rgba(255,255,255,.035);color:#d7e7ff;cursor:pointer;
+}
+.fl-topic-chip:hover{border-color:var(--cyan);background:rgba(79,209,255,.14)}
+.fl-topic-chip.img-tp{border-color:rgba(154,140,255,.4);color:#d8d0ff;background:rgba(154,140,255,.1)}
+
+@media (max-width:760px){
+  .fl-win-row{grid-template-columns:24px 1fr 60px;grid-auto-rows:auto}
+  .fl-win-row input.cmd-in{grid-column:1 / -1}
+  .fl-win-acts{grid-column:1 / -1;justify-content:flex-end}
+}

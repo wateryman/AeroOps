@@ -1,0 +1,2350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AeroOps · 无人机算力调度与飞行监控终端</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/ui/vendor/xterm.css">
+<link rel="stylesheet" href="/ui/workspace.css">
+<link rel="stylesheet" href="/ui/flight.css">
+<style>
+:root{
+  --bg:#070a12; --panel:rgba(255,255,255,.038); --panel2:rgba(255,255,255,.065); --line:rgba(255,255,255,.08);
+  --txt:#eef2fa; --sub:#9aa4ba; --mute:#647088;
+  --cyan:#4fd1ff; --violet:#9a8cff; --green:#3ee6a8; --amber:#ffb547; --red:#ff5c7a; --pink:#ff7ad9;
+  --r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  overflow-x:hidden;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(900px 600px at 8% -10%,rgba(79,209,255,.13),transparent 60%),
+             radial-gradient(800px 600px at 100% 0%,rgba(154,140,255,.14),transparent 60%),
+             radial-gradient(900px 700px at 50% 120%,rgba(62,230,168,.07),transparent 60%)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+[hidden]{display:none!important}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:12px 26px;
+  background:linear-gradient(180deg,rgba(7,10,18,.94),rgba(7,10,18,.78));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+.logo{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(135deg,#4fd1ff,#9a8cff);box-shadow:0 6px 22px rgba(110,160,255,.32)}
+.logo svg{width:20px;height:20px}
+.brand h1{font-size:16px;font-weight:650;letter-spacing:.2px}
+.brand .host{color:var(--sub);font-size:12px}
+.spacer{flex:1}
+.status{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute);position:relative}
+.dot.on{background:var(--green);box-shadow:0 0 10px var(--green)}
+.dot.on::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--green);opacity:0;animation:ping 2s infinite}
+.dot.warn{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.dot.off{background:var(--red);box-shadow:0 0 10px var(--red)}
+@keyframes ping{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.8);opacity:0}}
+.pill-btn{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font:inherit;font-size:12.5px;color:var(--sub);
+  padding:6px 13px;border-radius:999px;border:1px solid var(--line);background:var(--panel);transition:.18s}
+.pill-btn svg{width:14px;height:14px;flex:none}
+.pill-btn:hover{color:var(--txt);background:var(--panel2)}
+.pill-btn.on{color:var(--cyan);border-color:rgba(79,209,255,.4);background:rgba(79,209,255,.1)}
+.toggle{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:12.5px;color:var(--sub);padding:5px 11px 5px 7px;border-radius:999px;border:1px solid var(--line);background:var(--panel);transition:.2s}
+.toggle .sw{width:32px;height:18px;border-radius:18px;background:rgba(255,255,255,.12);position:relative;transition:.2s}
+.toggle .sw::after{content:"";position:absolute;top:2.5px;left:2.5px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.2s}
+.toggle.on{color:var(--amber);border-color:rgba(255,181,71,.4);background:rgba(255,181,71,.09)}
+.toggle.on .sw{background:var(--amber)}.toggle.on .sw::after{left:16px}
+
+main{padding:18px 26px 42px;max-width:1680px;margin:0 auto}
+.banner{display:none;margin-bottom:14px;padding:11px 16px;border-radius:14px;border:1px solid rgba(255,92,122,.35);background:rgba(255,92,122,.09);color:#ffc2cd;font-size:13px}
+.banner.show{display:block}
+.grid{display:grid;gap:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;position:relative;overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 18px 36px -22px rgba(0,0,0,.6)}
+.card h2{font-size:13px;font-weight:600;color:var(--sub);letter-spacing:.3px;display:flex;align-items:center;gap:8px;margin-bottom:13px}
+.card h2 .tag{margin-left:auto;font-weight:500;font-size:12px;color:var(--mute)}
+.section-title{display:flex;align-items:baseline;gap:10px;margin:22px 2px 11px}
+.section-title h3{font-size:15.5px;font-weight:650;letter-spacing:.2px}
+.section-title span{color:var(--sub);font-size:12.5px}
+
+/* Hero Summary Banner */
+.hero{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  background:linear-gradient(135deg,rgba(79,209,255,.10),rgba(154,140,255,.08) 55%,rgba(255,255,255,.03));
+  border:1px solid rgba(79,209,255,.22);border-radius:20px;padding:18px 22px;margin-bottom:16px}
+.hero.idle-h{background:linear-gradient(135deg,rgba(62,230,168,.08),rgba(255,255,255,.03));border-color:rgba(62,230,168,.22)}
+.hero.warn-h{background:linear-gradient(135deg,rgba(255,181,71,.11),rgba(255,255,255,.03));border-color:rgba(255,181,71,.30)}
+.hero-left{display:flex;align-items:center;gap:15px;min-width:260px;flex:1}
+.hero-orb{width:14px;height:14px;border-radius:50%;flex:none;background:var(--green);box-shadow:0 0 0 6px rgba(62,230,168,.16)}
+.hero-orb.busy{background:var(--cyan);box-shadow:0 0 0 6px rgba(79,209,255,.18)}
+.hero-orb.warn{background:var(--amber);box-shadow:0 0 0 6px rgba(255,181,71,.18)}
+.hero-title{font-size:19px;font-weight:700;letter-spacing:-.2px;line-height:1.25}
+.hero-sub{font-size:13px;color:var(--sub);margin-top:3px}
+.hero-stats{display:flex;gap:10px;flex-wrap:wrap}
+.hstat{background:rgba(7,10,18,.48);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:104px}
+.hstat .k{font-size:11px;color:var(--sub);display:block}
+.hstat .v{font-size:17px;font-weight:650;margin-top:1px;display:block}
+
+/* Generation Tasks (Top Priority) */
+.tasks{grid-template-columns:repeat(auto-fill,minmax(350px,1fr))}
+.task .hd{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.task .hd .n{font-weight:650;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.task .hd .s{color:var(--sub);font-size:12px;margin-left:auto;white-space:nowrap}
+.task .clipbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--cyan)}
+.task .clipbar span{padding:2px 9px;border-radius:7px;background:rgba(79,209,255,.11);border:1px solid rgba(79,209,255,.24);font-weight:550}
+.task .clipbar .spec{color:var(--sub);background:rgba(255,255,255,.04);border-color:var(--line);font-weight:400}
+.task .pbig{height:12px;border-radius:12px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+.task .pbig>i{position:absolute;left:0;top:0;bottom:0;border-radius:12px;transition:width .9s linear;
+  background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 14px rgba(110,160,255,.45)}
+.task .pbig>i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
+  animation:shine 1.8s infinite;transform:translateX(-100%)}
+.task.over .pbig>i{background:linear-gradient(90deg,var(--amber),var(--red))}
+@keyframes shine{to{transform:translateX(100%)}}
+.task .nums{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px}
+.task .nums .big{font-size:28px;font-weight:700;letter-spacing:-.5px}
+.task .nums .eta{text-align:right;font-size:12px;color:var(--sub)}
+.task .nums .eta b{display:block;font-size:17px;color:var(--txt);font-weight:650}
+.task .meta2{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:var(--sub)}
+.task .meta2 b{color:var(--txt);font-weight:600}
+.task-idle-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 18px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--sub)}
+
+/* Local Deliveries */
+.deliv-strip{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
+.dchip{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);max-width:410px}
+.dchip .dn{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:215px}
+.dchip .dm{font-size:11.5px;color:var(--sub);white-space:nowrap}
+
+/* GPU Cards (Clean & Intuitive) */
+.gpus{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gpu.active-g{border-color:rgba(79,209,255,.3)}
+.gpu .head{display:flex;align-items:center;gap:14px}
+.ring{position:relative;width:86px;height:86px;flex:none}
+.ring svg{width:86px;height:86px;transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .c b{font-size:21px;font-weight:700;display:block;line-height:1}
+.ring .c span{font-size:10.5px;color:var(--sub);margin-top:2px}
+.gpu .meta{flex:1;min-width:0}
+.gpu .meta .t{font-size:15px;font-weight:650;display:flex;align-items:center;gap:7px}
+.gpu .meta .t em{font-style:normal;color:var(--mute);font-weight:500;font-size:11.5px}
+.gstats{display:flex;flex-direction:column;gap:4px;margin-top:7px;font-size:12.5px;color:var(--sub)}
+.gstats b{color:var(--txt);font-weight:600}
+.bar{height:7px;border-radius:7px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.barrow{margin-top:13px}
+.barrow .l{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:5px}
+.barrow .l b{color:var(--txt);font-weight:600}
+.gpu canvas.hist{width:100%;height:56px;margin-top:12px;display:block}
+.gprocs{margin-top:10px;border-top:1px solid var(--line);padding-top:9px;min-height:42px}
+.gproc{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 0;color:var(--sub)}
+.gproc .u{color:var(--violet);font-weight:650;flex:none}
+.gproc .cmd{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--txt)}
+.gproc .m{flex:none;color:var(--cyan);font-size:12px}
+.idle{color:var(--mute);font-size:12.5px;padding:4px 0}
+
+/* Who is doing what */
+.acts{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}
+.ucard .uh{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.ucard .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13.5px;color:#0b0f1a}
+.ucard .uh .nm{font-weight:650;font-size:15.5px}
+.ucard .uh .sm{margin-left:auto;color:var(--sub);font-size:12px}
+.act{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.act .ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:17px;background:rgba(255,255,255,.06)}
+.act .bd{flex:1;min-width:0}
+.act .t{font-weight:600;font-size:13.5px}
+.act .d{color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.act .r{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--sub);margin-top:4px}
+.act .r b{color:var(--txt);font-weight:600}
+.act .eta{flex:none;text-align:right;font-size:12px;color:var(--sub);min-width:118px}
+.act .eta b{display:block;font-size:15px;color:var(--txt);font-weight:650}
+.act .eta span{display:block;color:var(--mute);margin-top:2px}
+.act .eta .pb{height:5px;border-radius:5px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
+.act .eta .pb i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--violet))}
+.ucard .more{color:var(--mute);font-size:12px;padding-top:8px;border-top:1px solid var(--line)}
+
+/* Advanced / Ops Section (Collapsible) */
+.adv-bar{margin-top:26px;display:flex;align-items:center;justify-content:center}
+.adv-toggle{display:inline-flex;align-items:center;gap:8px;padding:9px 20px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel);color:var(--sub);font:inherit;font-size:13px;cursor:pointer;transition:.18s}
+.adv-toggle:hover{color:var(--txt);background:var(--panel2);border-color:rgba(255,255,255,.16)}
+.row2{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.row3{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+canvas.chart{width:100%;height:175px;display:block}
+.cores{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin-top:14px}
+.core{aspect-ratio:1.6;border-radius:4px;background:rgba(255,255,255,.05);position:relative;transition:background .5s}
+.core:hover::after{content:attr(data-t);position:absolute;bottom:120%;left:50%;transform:translateX(-50%);background:#1a2030;border:1px solid var(--line);padding:3px 7px;border-radius:6px;font-size:11px;white-space:nowrap;z-index:5}
+.memstack{display:flex;height:14px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.06);margin:6px 0 10px}
+.memstack i{display:block;height:100%;transition:width .6s}
+.memlegend{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;color:var(--sub)}
+.memlegend div b{display:block;color:var(--txt);font-size:15px;font-weight:650;margin-top:2px}
+.memlegend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.disk{padding:10px 0;border-bottom:1px solid var(--line)}
+.disk:last-child{border-bottom:0}
+.disk .l{display:flex;justify-content:space-between;font-size:13px;margin-bottom:7px}
+.disk .l span{color:var(--sub);font-size:12px}
+.disk .l b{font-weight:600}
+.dio{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.chip{font-size:12px;color:var(--sub);padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);white-space:nowrap}
+.chip b{color:var(--txt);font-weight:550;margin-left:4px}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+/* Process Table & Lists */
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.seg{display:flex;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{background:none;border:0;color:var(--sub);font:inherit;font-size:12px;padding:6px 12px;border-radius:7px;cursor:pointer}
+.seg button.on{background:rgba(255,255,255,.1);color:var(--txt)}
+input.search{flex:1;max-width:320px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:7px 12px;color:var(--txt);font:inherit;font-size:13px;outline:none}
+input.search:focus{border-color:rgba(79,209,255,.5)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mute);font-weight:500;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th.r,td.r{text-align:right}
+td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.04);white-space:nowrap}
+tr:hover td{background:rgba(255,255,255,.025)}
+td.cmd{max-width:520px;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+td.cmd b{color:var(--txt);font-weight:550;margin-right:8px}
+.minibar{display:inline-block;width:50px;height:5px;border-radius:4px;background:rgba(255,255,255,.07);vertical-align:middle;margin-right:8px;position:relative;overflow:hidden}
+.minibar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.user{color:var(--violet)}
+.btn{font:inherit;font-size:12px;border-radius:8px;padding:5px 10px;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);transition:.15s}
+.btn:hover{background:rgba(255,255,255,.12)}
+.btn.danger{border-color:rgba(255,92,122,.4);color:#ff9fb1;background:rgba(255,92,122,.08)}
+.btn.danger:hover{background:rgba(255,92,122,.18)}
+.btn.primary{border-color:rgba(79,209,255,.4);color:#a8e8ff;background:rgba(79,209,255,.08)}
+.manage{display:none}
+body.managing .manage{display:inline-flex;gap:6px}
+.tablewrap{max-height:460px;overflow:auto;margin:0 -4px}
+.badge{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--sub);white-space:nowrap}
+.badge.run{color:var(--green);border-color:rgba(62,230,168,.35);background:rgba(62,230,168,.1)}
+.badge.busy{color:var(--cyan);border-color:rgba(79,209,255,.38);background:rgba(79,209,255,.12)}
+.badge.exit{color:var(--mute)}
+.list .item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list .item:last-child{border-bottom:0}
+.list .item .n{font-weight:600}
+.list .item .s{color:var(--sub);font-size:12px}
+.list .item .grow{flex:1;min-width:0}
+.list .item .grow .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* modal / toast */
+.modal{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(3,5,10,.6);backdrop-filter:blur(6px)}
+.modal.show{display:grid;animation:fade .15s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.dialog{width:min(520px,92vw);background:#121725;border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.dialog h4{font-size:17px;margin-bottom:6px;display:flex;align-items:center;gap:10px}
+.dialog p{color:var(--sub);font-size:13px;margin-bottom:14px}
+.dialog pre{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:12px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#ffd59a;white-space:pre-wrap;word-break:break-all;margin-bottom:14px}
+.dialog .detail{font-size:12px;color:var(--sub);margin-bottom:14px;word-break:break-all}
+.dialog .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
+.dialog .btn{padding:8px 16px;font-size:13px}
+.dialog label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub);margin-bottom:12px;cursor:pointer}
+.toast{position:fixed;right:24px;bottom:24px;z-index:60;display:flex;flex-direction:column;gap:10px}
+.toast div{background:#151b2b;border:1px solid var(--line);border-left:3px solid var(--green);padding:12px 16px;border-radius:12px;font-size:13px;max-width:420px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:fade .2s}
+.toast div.err{border-left-color:var(--red)}
+.empty{color:var(--mute);font-size:13px;padding:18px 0;text-align:center}
+
+/* Cluster Switcher & Overview (Clean Multi-Server View) */
+.nodebar{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
+.nodebar::-webkit-scrollbar{display:none}
+.ntab{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);color:var(--sub);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;white-space:nowrap;transition:.16s}
+.ntab:hover{color:var(--txt);background:var(--panel2);border-color:rgba(255,255,255,.15)}
+.ntab.on{color:var(--txt);background:linear-gradient(135deg,rgba(79,209,255,.18),rgba(154,140,255,.16));border-color:rgba(79,209,255,.45);
+  box-shadow:0 4px 16px -6px rgba(79,209,255,.35)}
+.ntab .ndot{width:7px;height:7px;border-radius:50%;background:var(--mute);flex:none}
+.ntab .ndot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+.ntab .ndot.warn{background:var(--amber)}
+.ntab .ndot.off{background:var(--red)}
+.ntab small{font-size:11px;color:var(--mute);font-weight:500}
+.ntab.on small{color:var(--cyan)}
+
+.cluster-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.node-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;cursor:pointer;
+  transition:border-color .18s,transform .15s,background .18s;display:flex;flex-direction:column;gap:12px;
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 16px 32px -22px rgba(0,0,0,.6)}
+.node-card:hover{border-color:rgba(79,209,255,.36);background:rgba(255,255,255,.05);transform:translateY(-1px)}
+.node-card.off{opacity:.76}
+.node-hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.node-hd-l{display:flex;align-items:center;gap:9px;min-width:0}
+.node-name{font-size:15px;font-weight:650;letter-spacing:.1px;white-space:nowrap}
+.node-ip{font-size:12px;color:var(--mute);white-space:nowrap}
+.mini-gpus{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.mini-gpus.single{grid-template-columns:1fr}
+.mgpu{background:rgba(7,10,18,.48);border:1px solid rgba(255,255,255,.065);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mgpu.busy{border-color:rgba(79,209,255,.26)}
+.mgpu.err{border-color:rgba(255,92,122,.35);background:rgba(255,92,122,.07)}
+.mgpu-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.mgpu-id{font-size:11.5px;color:var(--sub);font-weight:550;white-space:nowrap}
+.mgpu-util{font-size:16px;font-weight:700;line-height:1}
+.mgpu-mem{font-size:11px;color:var(--sub);display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
+.mgpu-bot{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--mute);margin-top:1px}
+.mgpu-who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--violet);font-weight:550}
+.mgpu-who.free{color:var(--green);font-weight:500}
+.mgpu-who.bad{color:var(--red);font-weight:600}
+.edge-panel{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr);gap:14px;align-items:center}
+.edge-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding-left:14px;border-left:1px solid var(--line);font-size:11.5px;color:var(--sub)}
+.edge-specs div{display:flex;justify-content:space-between;gap:6px;white-space:nowrap;overflow:hidden}
+.edge-specs span{color:var(--mute)}
+.edge-specs b{color:var(--txt);font-weight:550;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:680px){.edge-panel{grid-template-columns:1fr}.edge-specs{padding-left:0;padding-top:10px;border-left:0;border-top:1px solid var(--line)}}
+.node-ft{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:9px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+.node-ft-stats{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.node-ft-stats b{color:var(--txt);font-weight:550}
+.node-ft-go{color:var(--mute);font-size:11.5px;white-space:nowrap}
+.node-card:hover .node-ft-go{color:var(--cyan)}
+.node-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sess-pill{font-size:11px;padding:2px 8px;border-radius:999px;white-space:nowrap;color:var(--cyan);border:1px solid rgba(79,209,255,.38);background:rgba(79,209,255,.12);font-weight:550}
+.sess-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;margin-bottom:14px;border-radius:14px;
+  background:rgba(79,209,255,.07);border:1px solid rgba(79,209,255,.24);font-size:12.5px}
+.sess-bar .lbl{color:var(--cyan);font-weight:650;white-space:nowrap;margin-right:2px}
+.sess-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(7,10,18,.52);
+  border:1px solid rgba(79,209,255,.25);color:var(--txt);font-size:12px;white-space:nowrap}
+.sess-chip small{color:var(--sub);font-size:11px}
+.gpu.err-g{border-color:rgba(255,92,122,.38);background:rgba(255,92,122,.06)}
+
+@media (max-width:1280px){.gpus{grid-template-columns:repeat(2,1fr)}.cluster-grid{grid-template-columns:1fr}}
+@media (max-width:860px){.row2,.row3,.gpus{grid-template-columns:1fr}.mini-gpus{grid-template-columns:repeat(2,1fr)}}
+/* Setup Wizard & Onboarding Guide */
+.wiz-backdrop{position:fixed;inset:0;background:rgba(4,7,14,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:120;display:none;align-items:center;justify-content:center;padding:20px}
+.wiz-backdrop.show{display:flex;animation:fade .18s ease}
+.wiz-box{width:min(780px,100%);max-height:min(88vh,760px);display:flex;flex-direction:column;background:linear-gradient(180deg,#121a2d,#0c1220);border:1px solid rgba(110,168,255,.22);border-radius:18px;box-shadow:0 28px 80px rgba(0,0,0,.6);overflow:hidden}
+.wiz-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 22px;border-bottom:1px solid var(--line)}
+.wiz-head h2{margin:0;font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--text)}
+.wiz-close{background:transparent;border:1px solid var(--line);color:var(--sub);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:15px}
+.wiz-close:hover{color:var(--text);border-color:rgba(255,255,255,.22)}
+.wiz-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 22px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+.wiz-step{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid transparent;cursor:pointer;color:var(--sub);font-size:12.5px;transition:all .15s}
+.wiz-step:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.wiz-step.on{background:rgba(91,155,255,.14);border-color:rgba(91,155,255,.35);color:#fff;font-weight:600}
+.wiz-step i{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:700;background:rgba(255,255,255,.08);flex-shrink:0}
+.wiz-step.on i{background:var(--cyan);color:#061121}
+.wiz-body{padding:20px 22px;overflow-y:auto;flex:1;line-height:1.6;font-size:13.5px}
+.wiz-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 22px;border-top:1px solid var(--line);background:rgba(0,0,0,.18)}
+.wiz-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0}
+.wiz-card{padding:14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.wiz-card h4{margin:0 0 6px;font-size:14px;color:var(--text)}
+.wiz-card p{margin:0;font-size:12.5px;color:var(--sub)}
+.wiz-tabs{display:flex;gap:6px;margin:10px 0 12px}
+.wiz-tabs button{padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--sub);cursor:pointer;font-size:12.5px}
+.wiz-tabs button.on{background:rgba(91,155,255,.18);border-color:rgba(91,155,255,.45);color:#fff;font-weight:600}
+.cmd-block{position:relative;background:#070c17;border:1px solid var(--line);border-radius:10px;padding:10px 72px 10px 12px;margin:8px 0 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#cde4ff;white-space:pre-wrap;word-break:break-all}
+.cmd-copy{position:absolute;top:7px;right:8px;padding:4px 9px;border-radius:6px;border:1px solid rgba(110,168,255,.3);background:rgba(91,155,255,.15);color:#dbeafe;cursor:pointer;font-size:11.5px}
+.cmd-copy:hover{background:rgba(91,155,255,.3)}
+.wiz-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line);margin-bottom:14px}
+.wiz-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--sub)}
+.wiz-form input,.wiz-form select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#09101f;color:var(--text);font-size:13px;outline:none}
+.wiz-form input:focus,.wiz-form select:focus{border-color:var(--cyan)}
+.wiz-form .full{grid-column:1 / -1}
+.wiz-form-actions{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.wiz-btn{padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;font-size:13px;font-weight:500}
+.wiz-btn:hover{background:rgba(255,255,255,.1)}
+.wiz-btn.primary{background:linear-gradient(135deg,#3b82f6,#06b6d4);border-color:transparent;color:#fff;font-weight:600}
+.wiz-btn.primary:hover{filter:brightness(1.08)}
+.wiz-btn.danger{color:#ff8ea3;border-color:rgba(255,92,122,.3);background:rgba(255,92,122,.08)}
+.wiz-test-res{grid-column:1 / -1;font-size:12.5px;padding:8px 11px;border-radius:8px;display:none}
+.wiz-test-res.ok{display:block;background:rgba(46,213,115,.12);border:1px solid rgba(46,213,115,.35);color:#7bed9f}
+.wiz-test-res.err{display:block;background:rgba(255,92,122,.12);border:1px solid rgba(255,92,122,.35);color:#ff9fb1}
+.wiz-srv-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.wiz-srv-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.wiz-srv-meta{min-width:0}
+.wiz-srv-meta b{font-size:13.5px;color:var(--text)}
+.wiz-srv-meta span{display:block;font-size:12px;color:var(--sub);margin-top:2px}
+.ssh-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.ssh-chip{padding:5px 10px;border-radius:999px;border:1px solid rgba(91,155,255,.32);background:rgba(91,155,255,.1);color:#cfe4ff;font-size:12px;cursor:pointer}
+.ssh-chip:hover{background:rgba(91,155,255,.24)}
+.empty-guide{grid-column:1/-1;text-align:center;padding:44px 24px;border-radius:16px;background:rgba(255,255,255,.025);border:1px dashed rgba(110,168,255,.3)}
+.empty-guide h3{margin:0 0 8px;font-size:18px;color:var(--text)}
+.empty-guide p{margin:0 0 18px;color:var(--sub);font-size:13.5px}
+@media (max-width:680px){.wiz-steps{grid-template-columns:repeat(2,1fr)}.wiz-cards,.wiz-form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 18V11M9.3 18V6M14.6 18v-8M20 18V4"/></svg></div>
+  <div class="brand"><h1 id="srvName">AeroOps 无人机算力与飞行终端</h1><div class="host" id="hostLine">正在连接机载与算力节点…</div></div>
+  <div class="mode-switch" role="tablist" aria-label="工作模式切换">
+    <button id="modeMonitorBtn" class="on" title="多机 GPU/NPU/CPU/内存/Docker 监控大屏">📊 监控面板</button>
+    <button id="modeWorkspaceBtn" title="多标签 SSH 终端 + SFTP 文件管理 + 快捷命令">💻 终端 & SFTP</button>
+    <button id="modeFlightBtn" title="多终端 tmux 一键起飞 + ROS 1 可视化桥接与深度图流">🛰 飞行调度与可视化</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">连接中</span></div>
+  <button class="pill-btn" id="openServersBtn" title="添加、编辑或测试要监控的服务器">⚙️ 管理服务器</button>
+  <button class="pill-btn" id="openGuideBtn" title="打开新手安装与连接引导程序">📖 使用引导</button>
+  <button class="pill-btn" id="hideIpBtn" title="点击一键隐藏或显示界面中的所有 IP 地址"></button>
+  <button class="pill-btn" id="detailToggleBtn" title="展开或收起底层硬件图表、进程和容器面板">展开详细硬件</button>
+  <div class="toggle" id="manageToggle" title="开启后可结束进程或启停容器，每次执行前均会二次确认"><span class="sw"></span><span id="manageLbl">只读模式</span></div>
+</header>
+
+<main id="mainMonitor">
+  <nav class="nodebar" id="nodeBar" aria-label="服务器切换"></nav>
+  <div class="banner" id="banner"></div>
+
+  <!-- 集群总览视图（默认，一屏看全所有服务器显卡与开发板） -->
+  <div id="clusterView">
+    <section class="hero idle-h" id="clusterHero">
+      <div class="hero-left">
+        <i class="hero-orb" id="clusterOrb"></i>
+        <div style="min-width:0">
+          <div class="hero-title" id="clusterTitle">正在连接全部算力节点…</div>
+          <div class="hero-sub" id="clusterSub">正在汇总所有已配置服务器与算力节点的实时状态</div>
+        </div>
+      </div>
+      <div class="hero-stats num">
+        <div class="hstat"><span class="k">在线节点</span><span class="v" id="cNodes">--</span></div>
+        <div class="hstat"><span class="k">空闲显卡</span><span class="v" id="cFree">--</span></div>
+        <div class="hstat"><span class="k">集群显存</span><span class="v" id="cVram">--</span></div>
+        <div class="hstat"><span class="k">我的会话</span><span class="v" id="cSess">0</span></div>
+        <div class="hstat"><span class="k">开发板 NPU</span><span class="v" id="cNpu">--</span></div>
+      </div>
+    </section>
+
+    <section class="cluster-grid" id="clusterGrid"></section>
+  </div>
+
+  <!-- 单台服务器详情视图 -->
+  <div id="detailView" hidden>
+  <!-- 1. 一句话直观总览（打开 0.3 秒看懂全貌） -->
+  <section class="hero idle-h" id="heroBox">
+    <div class="hero-left">
+      <i class="hero-orb" id="heroOrb"></i>
+      <div style="min-width:0">
+        <div class="hero-title" id="heroTitle">正在连接服务器…</div>
+        <div class="hero-sub" id="heroSub">连接建立后，这里会直接汇报正在进行的任务、显卡温度与预计完成时间。</div>
+      </div>
+    </div>
+    <div class="hero-stats num">
+      <div class="hstat"><span class="k">显卡均载</span><span class="v" id="hGpu">--</span></div>
+      <div class="hstat"><span class="k">总显存占用</span><span class="v" id="hVram">--</span></div>
+      <div class="hstat"><span class="k">主机 CPU</span><span class="v" id="hCpu">--</span></div>
+      <div class="hstat"><span class="k">主机内存</span><span class="v" id="hMem">--</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;justify-content:center">
+        <button class="qbtn" id="detailOpenTermBtn" style="padding:6px 12px;font-size:12.5px">💻 打开 SSH 终端</button>
+        <button class="qbtn sftp" id="detailOpenSftpBtn" style="padding:6px 12px;font-size:12.5px">📁 打开 SFTP 文件</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="sess-bar" id="mySessBar" hidden></div>
+
+  <!-- 2. 正在进行的生成任务（核心优先前置，仅在存在生成通道时展示） -->
+  <div id="tasksSection">
+    <div class="section-title"><h3>正在生成的任务</h3><span id="taskSub">实时追踪进度百分比与预计完成时间</span></div>
+    <section id="tasksWrap"><div class="task-idle-bar">正在读取生成队列…</div></section>
+  </div>
+
+  <!-- 3. 显卡 / NPU 一目了然 -->
+  <div class="section-title"><h3 id="gpuHeading">显卡状态</h3><span id="gpuSub"></span></div>
+  <section class="grid gpus" id="gpus"></section>
+
+  <!-- 4. 谁在使用服务器、在做什么 -->
+  <div class="section-title"><h3>谁在做什么</h3><span id="actSub"></span></div>
+  <section class="grid acts" id="acts"><div class="card empty">正在读取…</div></section>
+
+  <!-- 5. 底层硬件图表、进程表、容器与会话（默认收纳，一键展开） -->
+  <div class="adv-bar">
+    <button class="adv-toggle" id="advBottomBtn">▾ 展开更多硬件曲线、进程列表与容器管理</button>
+  </div>
+
+  <div id="advancedSection" hidden>
+    <div class="section-title"><h3>计算与内存</h3><span>最近 5 分钟</span></div>
+    <section class="grid row2">
+      <div class="card"><h2>CPU<span class="tag" id="cpuTag"></span></h2><canvas class="chart" id="cCpu"></canvas>
+        <div class="cores" id="cores"></div></div>
+      <div class="card"><h2>内存<span class="tag" id="memTag"></span></h2>
+        <div class="memstack" id="memStack"></div>
+        <div class="memlegend" id="memLegend"></div>
+        <canvas class="chart" id="cMem" style="height:150px;margin-top:16px"></canvas>
+        <div class="barrow"><div class="l"><span>Swap</span><b id="swapTxt" class="num">--</b></div><div class="bar"><i id="swapBar"></i></div></div>
+      </div>
+    </section>
+
+    <div class="section-title"><h3>网络与存储</h3></div>
+    <section class="grid row2">
+      <div class="card"><h2>网络吞吐<span class="tag" id="netTag"></span></h2><canvas class="chart" id="cNet"></canvas>
+        <div class="legend"><span><i style="background:var(--cyan)"></i>下行</span><span><i style="background:var(--pink)"></i>上行</span></div>
+        <div class="dio" id="ifaces"></div></div>
+      <div class="card"><h2>磁盘空间与读写</h2><div id="disks"></div><div class="dio" id="dio"></div></div>
+    </section>
+
+    <div class="section-title"><h3>详细进程列表</h3><span id="procSub"></span></div>
+    <section class="card">
+      <div class="toolbar">
+        <div class="seg" id="procSort"><button data-k="user" class="on">仅用户任务</button><button data-k="cpu">全部 · 按 CPU</button><button data-k="rss">全部 · 按内存</button><button data-k="gpu">GPU 进程</button></div>
+        <input class="search" id="procSearch" placeholder="搜索命令、用户或 PID…">
+      </div>
+      <div class="tablewrap"><table><thead><tr><th>PID</th><th>用户</th><th class="r">CPU</th><th class="r">内存</th><th class="r">显存</th><th>命令</th><th class="manage"></th></tr></thead>
+      <tbody id="procBody"></tbody></table></div>
+    </section>
+
+    <div class="section-title"><h3>容器与会话</h3></div>
+    <section class="grid row3">
+      <div class="card"><h2>Docker 容器<span class="tag" id="dockerTag"></span></h2><div class="list" id="docker"></div></div>
+      <div class="card"><h2>tmux 会话<span class="tag" id="tmuxTag"></span></h2><div class="list" id="tmux"></div>
+        <h2 style="margin-top:18px">在线终端用户</h2><div id="users" class="dio" style="margin-top:0"></div></div>
+    </section>
+  </div>
+  </div><!-- /#detailView -->
+</main>
+
+<!-- Xterminal 风格多标签 SSH 终端 + SFTP 文件管理 + 实时侧边监控工作台 -->
+<section id="workspaceView" hidden>
+  <aside class="ws-left">
+    <div class="ws-left-head">
+      <button class="ws-local-btn" id="wsLocalBtn" title="打开本机 PowerShell / Bash 终端">
+        <span>🖥 打开本机终端</span><small>Local</small>
+      </button>
+      <input id="wsSrvSearch" placeholder="搜索服务器名称、IP 或分组…">
+    </div>
+    <div class="ws-srv-scroll" id="wsSrvList"></div>
+    <div class="ws-left-foot">
+      <button class="wiz-btn primary" id="wsAddSrvBtn" style="font-size:12.5px;padding:7px 10px">➕ 添加 / 管理服务器</button>
+    </div>
+  </aside>
+
+  <div class="ws-center">
+    <div class="ws-tabbar">
+      <button class="ws-tbtn on" id="wsToggleLeft" title="收起/展开服务器列表">☰</button>
+      <div class="ws-tabs" id="wsTabs"></div>
+      <button class="ws-tbtn" id="wsNewLocalTab" title="新建本机终端标签">＋</button>
+      <div class="ws-tools">
+        <button class="ws-tbtn" id="wsFontMinus" title="缩小字号">A-</button>
+        <button class="ws-tbtn" id="wsFontPlus" title="放大字号">A+</button>
+        <button class="ws-tbtn" id="wsReconnect" title="重新连接当前终端">🔄 重连</button>
+        <button class="ws-tbtn" id="wsClear" title="清空当前终端屏幕">🧹</button>
+        <button class="ws-tbtn" id="wsToggleSftp" title="展开/收起 SFTP 文件管理器">📁 SFTP</button>
+        <button class="ws-tbtn on" id="wsToggleRight" title="展开/收起右侧实时监控与快捷命令">📊 侧栏</button>
+      </div>
+    </div>
+
+    <div class="ws-term-stage" id="wsTermStage">
+      <div class="ws-empty" id="wsEmpty">
+        <h3>🚁 AeroOps 无人机算力与飞行终端</h3>
+        <p>免登录、纯本地、完全开源。点击左侧任意无人机机载端（Jetson NX / Orin）或地面算力服务器，即可一键开启多标签 SSH 终端、SFTP 文件管理与实时算力监控。</p>
+        <div class="ws-empty-acts">
+          <button class="wiz-btn primary" id="wsEmptyLocalBtn">🖥 启动本机终端</button>
+          <button class="wiz-btn" id="wsEmptyAddBtn">➕ 添加 SSH 服务器</button>
+        </div>
+      </div>
+      <div class="ws-pw-overlay" id="wsPwOverlay">
+        <div class="ws-pw-card">
+          <h4>🔐 SSH 密码验证</h4>
+          <p id="wsPwMsg">请输入 SSH 密码（仅用于本次连接，不会上传到任何地方）：</p>
+          <input type="password" id="wsPwInput" placeholder="输入 SSH 密码后回车…">
+          <div class="row">
+            <button class="wiz-btn" id="wsPwCancel">取消</button>
+            <button class="wiz-btn primary" id="wsPwOk">连接</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ws-sftp" id="wsSftpDrawer" hidden>
+      <div class="ws-sftp-bar">
+        <span class="ws-sftp-srv" id="sftpSrvTag">未选择</span>
+        <button class="ws-tbtn" id="sftpUpBtn" title="返回上级目录">⬆ 上级</button>
+        <button class="ws-tbtn" id="sftpHomeBtn" title="返回用户主目录">🏠 主目录</button>
+        <input class="ws-sftp-path" id="sftpPathInput" placeholder="/path/to/dir">
+        <input class="ws-sftp-filter" id="sftpFilter" placeholder="过滤文件名…">
+        <button class="ws-tbtn" id="sftpRefreshBtn" title="刷新目录">🔄</button>
+        <button class="ws-tbtn" id="sftpMkdirBtn" title="新建文件夹">📁 新建</button>
+        <button class="ws-tbtn on" id="sftpUploadBtn" title="上传文件到当前远程目录（也支持直接拖放文件到此区域）">⬆ 上传</button>
+        <input type="file" id="sftpFileInput" multiple hidden>
+      </div>
+      <div class="ws-sftp-body">
+        <table>
+          <thead><tr><th>名称（单击文件夹进入 / 单击文本文件在线编辑，支持拖放上传）</th><th style="width:90px">大小</th><th style="width:105px">权限</th><th style="width:155px">修改时间</th><th style="width:210px;text-align:right">操作</th></tr></thead>
+          <tbody id="sftpTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <aside class="ws-right">
+    <div class="ws-right-tabs">
+      <button id="wsRTabMon" class="on">📊 实时监控</button>
+      <button id="wsRTabSnip">⚡ 快捷命令</button>
+    </div>
+    <div class="ws-right-body" id="wsRightBody"></div>
+  </aside>
+</section>
+
+<!-- 飞行调度与 ROS 1 可视化工作台 -->
+<section id="flightView" hidden>
+  <div class="fl-topbar">
+    <label>🎯 目标无人机 / 主机
+      <select class="fl-select" id="flServerSelect"></select>
+    </label>
+    <div class="fl-badges" id="flBadges"></div>
+    <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="ws-tbtn on" id="flRefreshBtn">🔄 刷新 ROS / tmux 状态</button>
+      <button class="ws-tbtn" id="flOpenTermBtn">💻 打开该机终端</button>
+    </div>
+  </div>
+
+  <div id="flInstallTip" hidden style="margin-bottom:14px;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,181,71,.35);background:rgba(255,181,71,.09);font-size:12.5px;color:#ffd89b;display:flex;align-items:center;gap:10px;flex-wrap:wrap"></div>
+
+  <div class="fl-grid">
+    <!-- 左列：多终端 tmux 一键起飞 + 实时窗口日志 -->
+    <div>
+      <div class="fl-card">
+        <div class="fl-card-hd">
+          <h3>🚀 多终端一键起飞（tmux 防断线编排）</h3>
+          <span class="sub" id="flMissionDesc">无线瞬断不掉机载进程，支持分步延迟启动</span>
+        </div>
+        <div class="fl-mission-bar">
+          <select class="fl-select" id="flMissionSelect" style="min-width:240px"></select>
+          <label style="font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:6px">tmux 会话名
+            <input class="fl-input" id="flSessionInput" style="width:128px" value="aero_flight">
+          </label>
+          <button class="ws-tbtn" id="flNewMissionBtn">＋ 新建编排</button>
+          <button class="ws-tbtn on" id="flSaveMissionBtn">💾 保存</button>
+          <button class="ws-tbtn" id="flDelMissionBtn" style="color:#ff9fb1">🗑</button>
+        </div>
+        <div style="display:grid;grid-template-columns:24px 110px 58px minmax(0,1fr) 150px;gap:8px;padding:0 10px 6px;font-size:11.5px;color:var(--mute)">
+          <span>启</span><span>窗口名</span><span>延迟(s)</span><span>启动命令（自动加载 ROS 环境）</span><span style="text-align:right">状态 / 日志 / 接管</span>
+        </div>
+        <div class="fl-win-list" id="flWinList"></div>
+        <div class="fl-launch-bar">
+          <button class="fl-btn-go" id="flLaunchBtn">🚀 一键并行起飞 (tmux)</button>
+          <button class="fl-btn-stop" id="flStopBtn">🛑 优雅停止全部节点</button>
+          <button class="ws-tbtn" id="flAddWinBtn" style="margin-left:auto">＋ 添加终端窗口</button>
+        </div>
+      </div>
+
+      <div class="fl-card">
+        <div class="fl-card-hd">
+          <h3>📜 实时窗口日志 <span id="flLogTitle" style="font-size:12px;color:var(--cyan);font-weight:500">点击上方任意窗口的 📜 查看输出</span></h3>
+          <label style="font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="flLogAuto"> 每 2.5 秒自动刷新
+          </label>
+        </div>
+        <div class="fl-log-box" id="flLogBox">等待选择 tmux 窗口…（点击窗口右侧 💻 可直接进入交互式终端接管）</div>
+      </div>
+    </div>
+
+    <!-- 右列：Foxglove 3D 桥接 + 实时压缩深度/相机流 + ROS 1 活跃话题 -->
+    <div>
+      <div class="fl-card">
+        <div class="fl-card-hd">
+          <h3>🛰 3D 可视化桥接（替代机载 RViz）</h3>
+          <span class="sub">3D 渲染全在地面站 GPU 完成</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="ws-tbtn on" id="flStartFoxBtn">▶ 启动 Foxglove Bridge (8765)</button>
+          <button class="ws-tbtn" id="flStopFoxBtn" style="color:#ff9fb1">⏹ 停止</button>
+        </div>
+        <div class="fl-url-box">
+          <code id="flFoxUrl">ws://127.0.0.1:8765</code>
+          <button class="ws-tbtn on" id="flCopyFoxBtn">📋 复制地址</button>
+        </div>
+        <div style="font-size:12px;color:var(--sub);line-height:1.55">
+          Windows 地面站推荐使用开源免登录的 <b>Lichtblick</b>（Foxglove 社区版），填入上方地址即可低延迟查看 3D 点云、无人机轨迹、MAVROS 姿态与曲线，并支持鼠标发 <code>/move_base_simple/goal</code>。
+        </div>
+      </div>
+
+      <div class="fl-card">
+        <div class="fl-card-hd">
+          <h3>📹 机载深度 / 相机实时压缩画面</h3>
+          <span class="sub">web_video_server :8080</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="ws-tbtn on" id="flStartVidBtn">▶ 启动 Video (8080)</button>
+          <button class="ws-tbtn" id="flStopVidBtn" style="color:#ff9fb1">⏹ 停止</button>
+          <button class="ws-tbtn on" id="flPlayVidBtn" style="margin-left:auto">▶ 拉流预览</button>
+          <button class="ws-tbtn" id="flPauseVidBtn">⏸ 暂停</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <input class="fl-input" id="flVideoTopic" list="flImgTopicList" value="/camera/depth/image_raw" placeholder="图像话题名" style="flex:1;min-width:150px">
+          <datalist id="flImgTopicList"></datalist>
+          <select class="fl-select" id="flVideoWidth" title="传输宽度（越小越省 Wi-Fi 带宽）">
+            <option value="320">320px (极省流)</option>
+            <option value="480" selected>480px (推荐)</option>
+            <option value="640">640px (高清)</option>
+          </select>
+          <select class="fl-select" id="flVideoQuality" title="JPEG 压缩质量">
+            <option value="30">画质 30%</option>
+            <option value="50" selected>画质 50%</option>
+            <option value="75">画质 75%</option>
+          </select>
+        </div>
+        <div class="fl-video-stage" id="flVideoStage">
+          <div class="fl-video-empty">点击上方「▶ 启动 Video (8080)」和「▶ 拉流预览」即可低延迟查看机载深度/相机压缩画面</div>
+        </div>
+      </div>
+
+      <div class="fl-card">
+        <div class="fl-card-hd">
+          <h3>📡 实时 ROS 1 活跃话题</h3>
+          <input class="fl-input" id="flTopicFilter" placeholder="过滤话题名…" style="width:150px;padding:4px 8px">
+        </div>
+        <div class="fl-topics-wrap" id="flTopicsWrap">
+          <span style="color:var(--mute);font-size:12px">点击顶部「刷新 ROS / tmux 状态」读取目标主机活跃话题</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SFTP 在线文件编辑器 -->
+<div class="editor-backdrop" id="editorModal">
+  <div class="editor-box">
+    <div class="editor-head">
+      <span class="epath" id="edPath">文件编辑</span>
+      <div style="display:flex;gap:8px">
+        <button class="wiz-btn primary" id="edSaveBtn" style="padding:6px 14px;font-size:12.5px">💾 保存 (Ctrl+S)</button>
+        <button class="wiz-btn" id="edCloseBtn" style="padding:6px 12px;font-size:12.5px">关闭</button>
+      </div>
+    </div>
+    <textarea class="editor-ta" id="edText" spellcheck="false"></textarea>
+    <div class="editor-foot">
+      <span id="edMeta">UTF-8</span>
+      <span>OpenXTerm 内置 SFTP 编辑器</span>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal"><div class="dialog">
+  <h4 id="mTitle"></h4><p id="mDesc"></p><div class="detail" id="mDetail"></div><pre id="mCmd"></pre>
+  <label id="mForceWrap"><input type="checkbox" id="mForce"> 强制结束（SIGKILL，进程无法清理现场）</label>
+  <div class="acts"><button class="btn" id="mCancel">取消</button><button class="btn danger" id="mOk">确认执行</button></div>
+</div></div>
+
+<!-- 首次安装引导 & 服务器管理向导 -->
+<div class="wiz-backdrop" id="wizardModal">
+  <div class="wiz-box">
+    <div class="wiz-head">
+      <h2>🧭 Server Monitor 安装引导与服务器配置</h2>
+      <button class="wiz-close" id="wizCloseBtn" title="关闭">✕</button>
+    </div>
+    <div class="wiz-steps" id="wizStepsBar">
+      <div class="wiz-step on" data-wstep="1"><i>1</i><span>欢迎与原理</span></div>
+      <div class="wiz-step" data-wstep="2"><i>2</i><span>SSH 免密连接</span></div>
+      <div class="wiz-step" data-wstep="3"><i>3</i><span>添加服务器</span></div>
+      <div class="wiz-step" data-wstep="4"><i>4</i><span>界面使用指南</span></div>
+    </div>
+    <div class="wiz-body" id="wizBody"></div>
+    <div class="wiz-foot">
+      <div id="wizFootLeft" style="font-size:12px;color:var(--sub)">配置文件路径：<code id="wizCfgPath">~/.server-monitor/config.json</code></div>
+      <div style="display:flex;gap:8px">
+        <button class="wiz-btn" id="wizPrevBtn">上一步</button>
+        <button class="wiz-btn primary" id="wizNextBtn">下一步</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const C = {cyan:'#4fd1ff',violet:'#9a8cff',green:'#3ee6a8',amber:'#ffb547',red:'#ff5c7a',pink:'#ff7ad9',blue:'#7aa2ff'};
+const HMAX = 150;
+const HMap = new Map();
+const lastTsMap = new Map();
+function getH(name){
+  if(!HMap.has(name)) HMap.set(name, {cpu:[],mem:[],gpu:[],vram:[],rx:[],tx:[],load:[],gpuU:{},gpuM:{}});
+  return HMap.get(name);
+}
+let H = getH('default');
+let state = null, managing = false, procSort = 'user', interval = 3;
+let activeView = 'all'; // 'all' | server name
+let showAdvanced = false;
+let hideIp = false;
+let wasGenerating = false, idleTicks = 0, lastNativeSig = '', skew = 0;
+
+try {
+  showAdvanced = localStorage.getItem('sm.showAdv') === '1';
+  hideIp = localStorage.getItem('sm.hideIp') === '1';
+  activeView = localStorage.getItem('sm.view') || 'all';
+} catch(_){}
+
+function activeSrvObj(){
+  if (!state?.servers?.length) return null;
+  if (activeView === 'all') return null;
+  return state.servers.find(s => s.server === activeView) || state.servers[0];
+}
+function setView(v){
+  activeView = v;
+  try { localStorage.setItem('sm.view', v); } catch(_){}
+  render();
+}
+
+const fmtB = (b,d=1) => { if(b==null) return '--'; const u=['B','KB','MB','GB','TB','PB']; let i=0; while(Math.abs(b)>=1024&&i<u.length-1){b/=1024;i++} return b.toFixed(i?d:0)+' '+u[i]; };
+const fmtRate = b => fmtB(b)+'/s';
+const fmtMiB = m => m==null?'--':(m>=1024?(m/1024).toFixed(1)+' GB':Math.round(m)+' MB');
+const pct = (a,b) => b?100*a/b:0;
+const lvl = p => p<50?C.green:p<80?C.amber:C.red;
+const tempWord = t => t==null?'':t<45?'凉爽':t<68?'正常':t<80?'偏热':'过热';
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const push = (a,v) => { a.push(v); if(a.length>HMAX) a.shift(); };
+function dur(s){ s=Math.floor(Math.max(0,s)); const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return d?`${d} 天 ${h} 小时`:h?`${h} 小时 ${m} 分`:`${m} 分钟`; }
+const hms = s => { s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60; return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`; };
+const clock = t => new Date(t*1000).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit'});
+
+function heat(p){
+  if(p<1) return 'rgba(255,255,255,.05)';
+  const stops=[[0,[40,90,140]],[30,[79,209,255]],[60,[62,230,168]],[80,[255,181,71]],[100,[255,92,122]]];
+  for(let i=1;i<stops.length;i++){ if(p<=stops[i][0]){ const [p0,c0]=stops[i-1],[p1,c1]=stops[i],t=(p-p0)/(p1-p0);
+    const c=c0.map((v,j)=>Math.round(v+(c1[j]-v)*t)); return `rgba(${c},${.35+.6*p/100})`; } }
+  return 'rgb(255,92,122)';
+}
+
+function setAdvanced(open){
+  showAdvanced = open;
+  $('#advancedSection').hidden = !open;
+  $('#detailToggleBtn').classList.toggle('on', open);
+  $('#detailToggleBtn').textContent = open ? '收起详细硬件' : '展开详细硬件';
+  $('#advBottomBtn').textContent = open ? '▴ 收起硬件曲线、进程与容器详情' : '▾ 展开更多硬件曲线、进程列表与容器管理';
+  try { localStorage.setItem('sm.showAdv', open ? '1' : '0'); } catch(_){}
+  if(open && state) render();
+}
+$('#detailToggleBtn').onclick = () => setAdvanced(!showAdvanced);
+$('#advBottomBtn').onclick = () => setAdvanced(!showAdvanced);
+setAdvanced(showAdvanced);
+
+const EYE_ON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+function maskIpText(s){
+  if (!hideIp || s == null) return String(s ?? '');
+  return String(s).replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '•••.•••.•••.•••');
+}
+function setHideIp(on){
+  hideIp = !!on;
+  const btn = $('#hideIpBtn');
+  btn.classList.toggle('on', hideIp);
+  btn.innerHTML = hideIp ? `${EYE_OFF_SVG}<span>已隐藏 IP</span>` : `${EYE_ON_SVG}<span>隐藏 IP</span>`;
+  btn.title = hideIp ? '点击恢复显示 IP 地址' : '点击一键隐藏所有 IP 地址';
+  try { localStorage.setItem('sm.hideIp', hideIp ? '1' : '0'); } catch(_){}
+  if (state) render();
+}
+$('#hideIpBtn').onclick = () => setHideIp(!hideIp);
+setHideIp(hideIp);
+
+function nativeNotify(title, body){
+  try { window.webkit?.messageHandlers?.alert?.postMessage({title:String(title), body:String(body)}); } catch(_){}
+}
+function syncNativeChrome(runningCount, avgPct, busyGpus, totalGpus){
+  const sub = runningCount > 0 ? `${runningCount} 个任务生成中 (${avgPct}%)` : (busyGpus > 0 ? `${busyGpus}/${totalGpus} 张 GPU 活跃` : '空闲待命');
+  const sig = `${runningCount}|${sub}`;
+  if (sig === lastNativeSig) return;
+  lastNativeSig = sig;
+  try { window.webkit?.messageHandlers?.appState?.postMessage({badge: runningCount > 0 ? String(runningCount) : '', subtitle: sub}); } catch(_){}
+}
+
+// ---------- canvas charts ----------
+function setup(cv){ const r=cv.getBoundingClientRect(), d=devicePixelRatio||1; const w=Math.max(1,Math.round(r.width*d)), h=Math.max(1,Math.round(r.height*d));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h} const x=cv.getContext('2d'); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,r.width,r.height); return [x,r.width,r.height]; }
+function hexA(hex,a){ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+function chart(cv,series,{max,fmt=v=>v.toFixed(0),pad=[10,8,22,48],ticks=4,xaxis=true}={}){
+  const r=cv.getBoundingClientRect(); if(r.width<4 || r.height<4) return;
+  const [x,w,h]=setup(cv); const [pt,pr,pb,pl]=pad; const W=w-pl-pr, Hh=h-pt-pb;
+  let m=max; if(m==null){ m=Math.max(1e-9,...series.flatMap(s=>s.data)); m=niceMax(m*1.1); }
+  x.font='11px -apple-system,sans-serif'; x.fillStyle='#647088'; x.textAlign='right'; x.textBaseline='middle';
+  for(let i=0;i<=ticks;i++){ const y=pt+Hh*i/ticks; x.strokeStyle='rgba(255,255,255,.055)'; x.lineWidth=1; x.beginPath(); x.moveTo(pl,y+.5); x.lineTo(w-pr,y+.5); x.stroke(); x.fillText(fmt(m*(1-i/ticks)),pl-8,y); }
+  x.textAlign='center'; x.textBaseline='top'; const span=(HMAX-1)*interval;
+  if(xaxis) [[0,`-${Math.round(span/60)}m`],[.5,`-${Math.round(span/120)}m`],[1,'现在']].forEach(([f,t])=>x.fillText(t,pl+W*f,h-pb+7));
+  const n=HMAX-1;
+  for(const s of series){ const d=s.data; if(d.length<2) continue;
+    const sx=i=>pl+W*(i+(HMAX-d.length))/n, sy=v=>pt+Hh*(1-Math.min(v/m,1));
+    const g=x.createLinearGradient(0,pt,0,pt+Hh); g.addColorStop(0,hexA(s.color,s.fill??.22)); g.addColorStop(1,hexA(s.color,0));
+    x.beginPath(); d.forEach((v,i)=>i?x.lineTo(sx(i),sy(v)):x.moveTo(sx(i),sy(v))); x.lineTo(sx(d.length-1),pt+Hh); x.lineTo(sx(0),pt+Hh); x.fillStyle=g; x.fill();
+    x.beginPath(); d.forEach((v,i)=>i?x.lineTo(sx(i),sy(v)):x.moveTo(sx(i),sy(v))); x.strokeStyle=s.color; x.lineWidth=1.8; x.lineJoin='round'; x.stroke();
+    const lx=sx(d.length-1), ly=sy(d[d.length-1]); x.beginPath(); x.arc(lx,ly,3,0,7); x.fillStyle=s.color; x.fill();
+  }
+}
+function niceMax(v){ const e=Math.pow(10,Math.floor(Math.log10(v))); const f=v/e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e; }
+function shortCmd(c){ const p=(c||'').split(' '); const exe=(p[0]||'').split('/').pop(); return [exe,...p.slice(1)].join(' '); }
+
+// ---------- Universal Precision Activity Analyzer & Anti-Flicker Engine ----------
+const SYS_USERS = new Set([
+  'sddm','gdm','lightdm','messagebus','Debian-exim','avahi','colord','polkitd','rtkit',
+  'systemd-network','systemd-resolve','systemd-timesync','_apt','uuidd','daemon','nobody',
+  'syslog','lp','whoopsie','dnsmasq','sshd','ntp','chrony','tss','usbmux','geoclue','saned'
+]);
+
+const IGNORE_CMD_RE = /(?:^|[\s\/])(init|systemd[\w-]*|polkitd|NetworkManager|dbus-daemon|dbus-broker|snapd|cron|rsyslogd|udisksd|upowerd|accounts-daemon|avahi[\w-]*|cupsd?|fail2ban[\w-]*|whoopsie|irqbalance|thermald|ModemManager|gvfs[\w-]*|at-spi[\w-]*|xdg-[\w-]*|pulseaudio|pipewire[\w-]*|wireplumber|tailscaled|sshd|agetty|kworker[\w-]*|ksoftirqd[\w\/]*|migration[\w\/]*|kipmi\d*|containerd(?:-shim[\w-]*)?|dockerd|docker-proxy|rootlesskit|slirp4netns|sddm(?:-greeter)?|Xorg|Xwayland|Xtightvnc|xfwm4|xfdesktop|xfce4-[\w-]*|wrapper-2\.0|nm-applet|system-config-printer|applet\.py|tracker-miner[\w-]*|goa-daemon|evolution-[\w-]*|ibus-[\w-]*|gsd-[\w-]*|gnome-shell|gnome-session[\w-]*|fwupd|unattended-upgrade|networkd-dispatcher|update-notifier|apport|preload|exim4|dms_sensor_scan|ToDesk(?:_Service)?|rustdesk|sunloginclient|baidunetdisk|pt_main_thread|torch_shm_manager)(?:\s|$)/i;
+
+const GENERIC_DIRS = new Set([
+  '','home','root','ubuntu','users','user','mnt','media','data','data1','data2','data3',
+  'mydisk','disk','ssd','nvme','work','workspace','workspaces','project','projects','code','codes','repo','repos',
+  'rw','src','source','scripts','script','tools','tool','bin','sbin','lib','lib64','usr','local','opt','var','srv',
+  'etc','tmp','app','apps','server','servers','worker','workers','service','services','runtime','runtimes',
+  'env','envs','venv','.venv','conda','miniconda','miniconda3','anaconda','anaconda3','python','site-packages',
+  'build','dist','out','output','outputs','exp','exps','runs','run','logs','log','checkpoints','ckpt','ckpts'
+]);
+
+const SHARED_USERS = new Set(['ubuntu','root','admin','user','amax','dl','gpu']);
+const NON_USER_DIRS = new Set([
+  ...GENERIC_DIRS, 'models','model','datasets','dataset','public','share','shared','common','docker','backup','backups','archive','nas'
+]);
+
+function extractEnvName(cmd){
+  const m = String(cmd || '').match(/(?:\/envs\/|\/virtualenvs\/|\/(?:\.venv|venv)\/)([A-Za-z0-9_.-]+)\/bin\//);
+  if (m && !['bin','python','python3'].includes(m[1])) return m[1];
+  const m2 = String(cmd || '').match(/^([A-Za-z0-9_.-]+)\/bin\/python/);
+  return m2 ? m2[1] : '';
+}
+
+function extractModelTag(cmd){
+  const s = String(cmd || '');
+  let m = s.match(/(?:--served-model-name|--model-name|-m|--model|--checkpoint|--ckpt|--weights)\s+["']?([^\s"']+)/i);
+  if (m) {
+    let v = m[1].replace(/\/+$/, '').split('/').pop() || m[1];
+    v = v.replace(/\.(gguf|safetensors|ckpt|pt|pth|bin|om|onnx)$/i, '');
+    if (v && v.length >= 2 && !['models','checkpoints','latest','best'].includes(v.toLowerCase())) return v.slice(0, 32);
+  }
+  m = s.match(/([A-Za-z0-9_.-]+\.(?:gguf|safetensors|om))\b/i);
+  if (m) return m[1].replace(/\.(gguf|safetensors|om)$/i, '').slice(0, 32);
+  return '';
+}
+
+function extractTargetAndProject(cmd, cwd){
+  const s = String(cmd || '').trim();
+  const tokens = s.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return {script: '', project: '', subUser: ''};
+
+  const exe = tokens[0].split('/').pop() || tokens[0];
+  let scriptPath = '';
+  let pyMod = '';
+
+  if (/^(python\d*(?:\.\d+)?|pypy\d*|node|bun|tsx|ts-node|bash|sh|zsh|torchrun|deepspeed|accelerate)$/i.test(exe)) {
+    for (let i = 1; i < tokens.length; i++) {
+      const tk = tokens[i];
+      if (tk === '-m' && tokens[i + 1]) { pyMod = tokens[i + 1]; break; }
+      if (tk === '-c') { scriptPath = 'inline'; break; }
+      if (tk.startsWith('-')) {
+        if (/^(--listen|--port|--host|--device|--seed|--epochs|--batch[-_]size|--lr|--config|--cfg|--env-file\S*|--import|--nproc_per_node|--master_port|--nnodes|--rdzv\S*)$/.test(tk)) i++;
+        continue;
+      }
+      if (/\.(py|sh|js|mjs|cjs|ts|ipynb|lua|R|jl)$/i.test(tk) || tk.includes('/')) {
+        scriptPath = tk;
+        break;
+      }
+    }
+  } else {
+    scriptPath = tokens[0];
+  }
+
+  let fullPath = scriptPath;
+  if (scriptPath && scriptPath !== 'inline' && !scriptPath.startsWith('/') && cwd) {
+    fullPath = cwd.replace(/\/+$/, '') + '/' + scriptPath.replace(/^\.\//, '');
+  } else if ((!scriptPath || scriptPath === 'inline') && cwd) {
+    fullPath = cwd;
+  }
+
+  // Detect workspace sub-owner (e.g. /data2/xyf/... or /data1/zhaou/...)
+  let subUser = '';
+  const probePath = (fullPath || cwd || s);
+  const um = probePath.match(/\/(?:mnt\/)?(?:data\d*|mydisk|ssd\d*|work|nvme\d*)\/([a-z][a-z0-9_]{1,14})\//);
+  if (um && !NON_USER_DIRS.has(um[1].toLowerCase()) && !um[1].includes('-')) {
+    subUser = um[1];
+  }
+
+  // Pick clean script display name
+  let script = '';
+  if (pyMod) script = pyMod;
+  else if (scriptPath && scriptPath !== 'inline') script = scriptPath.split('/').pop() || scriptPath;
+  else script = exe;
+
+  // Pick meaningful project directory name
+  let project = '';
+  if (fullPath && fullPath.startsWith('/')) {
+    const segs = fullPath.split('/').filter(Boolean);
+    // Drop filename if last segment looks like a file
+    const dirSegs = (scriptPath && scriptPath !== 'inline' && segs.length > 1) ? segs.slice(0, -1) : segs;
+    for (let i = dirSegs.length - 1; i >= 0; i--) {
+      const seg = dirSegs[i];
+      const low = seg.toLowerCase();
+      if (GENERIC_DIRS.has(low) || low === subUser.toLowerCase()) continue;
+      if (/^(v\d+|step\d+|epoch\d+|checkpoint-\d+|cuda|cpu|aarch64-linux|x86_64-linux)$/i.test(seg)) continue;
+      project = seg;
+      break;
+    }
+  }
+  return {script, project, subUser};
+}
+
+function classifyUniversal(cmd, cwd, hasGpu){
+  const s = String(cmd || '').trim();
+  if (!s) return null;
+  if (/SM_INTERVAL|python3 -u -$/.test(s)) return null;
+  if (/multiprocessing\.(spawn|resource_tracker|semaphore_tracker)|from multiprocessing/i.test(s)) return {ignore: true};
+  if (IGNORE_CMD_RE.test(s)) return {ignore: true};
+
+  const {script, project, subUser} = extractTargetAndProject(s, cwd);
+  const env = extractEnvName(s);
+  const model = extractModelTag(s);
+  const low = (s + ' ' + script + ' ' + project).toLowerCase();
+
+  let ic = '⚙️', label = '计算任务', kind = 'job', tag = '', resident = false, tier = 3;
+
+  if (/comfyui\/main\.py|\bcomfyui\b/i.test(s)) {
+    ic = '🎬'; label = 'AI 视频 / 图像生成'; kind = 'svc'; tag = 'comfy'; resident = true; tier = 1;
+  } else if (/\b(vllm|sglang|llama-server|llama-cli|llama\.cpp|ollama\s+serve|text-generation-launcher|lmdeploy|mindie|xinference|koboldcpp|exllamav2|fastchat\.serve)\b/i.test(s)) {
+    ic = '🧠'; label = '大模型推理服务'; kind = 'svc'; resident = true; tier = 1;
+  } else if (/\b(breeze|cosyvoice|funasr|sensevoice|fish-speech|sovits|whisper[\w-]*server|tts[\w-]*server)\b/i.test(s)) {
+    ic = '🎙️'; label = '语音 / 多模态服务'; kind = 'svc'; resident = true; tier = 2;
+  } else if (/\b(gpu_worker|celery|ray::|tritonserver|torchserve|bentoml)\b|[\/_-]worker\.py\b/i.test(s)) {
+    ic = '⚡'; label = '算力队列 Worker'; kind = 'svc'; resident = true; tier = 2;
+  } else if (/\b(torchrun|deepspeed|accelerate\s+launch|llamafactory|verl|openrlhf|megatron)\b|(?:^|[\/_-])(train|finetune|pretrain|sft|rlhf|dpo|grpo)[\w.-]*\.py\b/i.test(s)) {
+    ic = '🏋️'; label = 'AI 模型训练'; kind = 'job'; tier = 1;
+  } else if (/(?:^|[\/_-])(eval|evaluate|test|infer|inference|predict|benchmark|val|validate|export)[\w.-]*\.py\b|\b(ais_bench|atc)\b/i.test(s)) {
+    ic = '🧪'; label = '模型评测 / 推理'; kind = 'job'; tier = 1;
+  } else if (/\b(colmap|nerf[\w-]*|gsplat|openmvs)\b|gaussian|depth_gt|stereo_gt/i.test(low)) {
+    ic = '📐'; label = '三维视觉 / 重建'; kind = 'job'; tier = 2;
+  } else if (/\b(uvicorn|gunicorn|hypercorn|gradio|streamlit|next-server)\b|(?:--import\s+tsx|ts-node|server\/index\.(?:ts|js)|app\.py|manage\.py\s+runserver)/i.test(s)) {
+    ic = '🌐'; label = 'Web / 应用后端服务'; kind = 'svc'; resident = true; tier = 2;
+  } else if (/\b(ipykernel_launcher|jupyter-lab|jupyter-notebook|jupyterhub)\b/i.test(s)) {
+    ic = '📓'; label = 'Jupyter 交互开发'; kind = 'svc'; resident = hasGpu; tier = 2;
+  } else if (/(?:^|[\s\/])ffmpeg(?:\s|$)/i.test(s)) {
+    ic = '🎞️'; label = '音视频转码合成'; kind = 'job'; tier = 2;
+  } else if (/(?:^|[\s\/])(rsync|scp|rclone|aria2c|huggingface-cli|modelscope|tar|zip|unzip|pigz|7z)(?:\s|$)|git\s+(?:clone|lfs)/i.test(s)) {
+    ic = '📦'; label = '数据传输 / 打包'; kind = 'job'; tier = 3;
+  } else if (/(?:^|[\s\/])(pip\d*\s+install|conda\s+(?:install|create|env)|uv\s+pip|apt(?:-get)?\s+install|npm\s+(?:i|install|ci)|pnpm\s+i)(?:\s|$)/i.test(s)) {
+    ic = '⬇️'; label = '安装依赖环境'; kind = 'job'; tier = 3;
+  } else if (/\b(codex|claude|aider|opencode|cursor-server|vscode-server)\b/i.test(s)) {
+    ic = '💻'; label = '远程开发 / AI 助手'; kind = 'dev'; tier = 4;
+  } else if (/python\d*(?:\.\d+)?/i.test(s)) {
+    ic = hasGpu ? '🔬' : '🐍';
+    label = hasGpu ? '深度学习实验' : 'Python 任务';
+    kind = 'job';
+    tier = hasGpu ? 1 : 2;
+  } else if (/\b(node|bun|deno)\b/i.test(s)) {
+    ic = '🟩'; label = 'Node 服务 / 脚本'; kind = 'job'; tier = 3;
+  } else if (!hasGpu) {
+    return null;
+  }
+
+  // Build concise, informative detail string: [Project] / [Script or Model] · (env)
+  const parts = [];
+  if (tag === 'comfy') {
+    parts.push('ComfyUI');
+  } else {
+    if (project && project !== script) parts.push(project);
+    if (model) parts.push(model);
+    else if (script && !['python','python3','node','bash','sh'].includes(script)) parts.push(script);
+  }
+  let detail = parts.join(' / ') || shortCmd(s).slice(0, 48);
+  if (env && !detail.includes(env)) detail += ` (${env})`;
+
+  const key = `${label}|${project}|${model || script}`;
+  return {ic, label, detail, kind, tag, resident, tier, key, project, script, model, env, subUser};
+}
+
+function classify(cmd){
+  const c = classifyUniversal(cmd, '', false);
+  if (!c || c.ignore) return null;
+  return c;
+}
+function scriptName(cmd){
+  const {project, script} = extractTargetAndProject(cmd, '');
+  return [project, script].filter(Boolean).join('/') || shortCmd(cmd).slice(0, 48);
+}
+function friendlyProcLabel(cmd, taskOnGpu, cwd){
+  const c = classifyUniversal(cmd, cwd || '', true);
+  if (c && !c.ignore) {
+    if (c.tag === 'comfy') {
+      if (taskOnGpu && taskOnGpu.start) {
+        const {p, approx} = calcTaskPct(taskOnGpu, Date.now()/1000 - skew);
+        const name = taskOnGpu.clip || '视频/图像';
+        return `🎬 正在生成 ${name}${p!=null?` (${approx?'~':''}${p.toFixed(0)}%)`:''}`;
+      }
+      return '🎬 视频生成服务待命 (ComfyUI)';
+    }
+    return `${c.ic} ${c.label}${c.detail ? ' · ' + c.detail : ''}`;
+  }
+  return shortCmd(cmd).slice(0, 44);
+}
+
+// ---------- task progress helper ----------
+function calcTaskPct(t, now){
+  const el = t.start ? Math.max(0, now - t.start) : 0;
+  let p = null, rem = null, approx = false;
+  if (t.expectedEnd){
+    rem = Math.max(t.expectedEnd - now, t.overdue ? 5 : 0);
+    p = Math.min(99, 100 * el / Math.max(el + rem, 1));
+  } else if (t.stepDone != null && t.stepTotal > 0){
+    p = Math.min(99, 100 * t.stepDone / t.stepTotal);
+  } else if (t.start){
+    approx = true;
+    const ph = String(t.phase || '');
+    if (ph.includes('视频 VAE')) p = 95;
+    else if (ph.includes('音频 VAE')) p = 92;
+    else if (ph.includes('解码')) p = 92;
+    else if (ph.includes('加载')) p = 8;
+    else if (ph.includes('编码')) p = 5;
+    else p = Math.min(25, Math.max(3, Math.round(el / 15)));
+  }
+  return {p, rem, el, approx};
+}
+
+// ---------- 1. Hero Summary ----------
+function renderHero(d){
+  const gs = d.gpus || [];
+  const tasks = d.tasks || [];
+  const now = Date.now()/1000 - skew;
+  const activeTs = tasks.filter(t => t.start);
+  const pend = tasks.reduce((a, t) => a + (t.pending || 0), 0);
+  const busyGpus = gs.filter(g => (g.util || 0) > 5).length;
+  const maxTemp = gs.length ? Math.max(...gs.map(g => g.temp ?? 0)) : 0;
+  const avgGpu = gs.length ? gs.reduce((a, g) => a + (g.util || 0), 0) / gs.length : 0;
+  const vU = gs.reduce((a, g) => a + (g.memUsed || 0), 0);
+  const vT = gs.reduce((a, g) => a + (g.memTotal || 0), 0);
+  const vPct = pct(vU, vT);
+  const memPct = pct(d.mem.used, d.mem.total);
+
+  let avgTaskPct = 0;
+  let earliestEnd = null;
+  if (activeTs.length) {
+    const pcts = activeTs.map(t => calcTaskPct(t, now).p ?? 0);
+    avgTaskPct = Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
+    const ends = activeTs.map(t => t.expectedEnd).filter(Boolean);
+    if (ends.length) earliestEnd = Math.min(...ends);
+  }
+
+  const hero = $('#heroBox'), orb = $('#heroOrb');
+  if (maxTemp >= 80) {
+    hero.className = 'hero warn-h'; orb.className = 'hero-orb warn';
+    $('#heroTitle').textContent = `显卡温度偏高（最高 ${Math.round(maxTemp)}°C），请留意散热`;
+  } else if (activeTs.length > 0) {
+    hero.className = 'hero'; orb.className = 'hero-orb busy';
+    const clips = activeTs.map(t => t.clip).filter(Boolean).slice(0, 3).join('、');
+    $('#heroTitle').textContent = `正在生成 ${activeTs.length} 个任务 · 平均进度 ${avgTaskPct}%`;
+    $('#heroSub').textContent = `${clips ? `当前镜头：${clips} · ` : ''}${pend ? `另有 ${pend} 个排队 · ` : ''}${earliestEnd ? `预计最早 ${clock(earliestEnd + skew)} 完成 · ` : ''}显卡最高温度 ${Math.round(maxTemp)}°C（${tempWord(maxTemp)}）`;
+  } else if (busyGpus > 0) {
+    hero.className = 'hero'; orb.className = 'hero-orb busy';
+    $('#heroTitle').textContent = `${busyGpus} 张显卡正在计算中`;
+    $('#heroSub').textContent = `当前无 ComfyUI 生成队列 · 显卡最高温度 ${Math.round(maxTemp)}°C（${tempWord(maxTemp)}）· 可在下方「谁在做什么」查看具体任务`;
+  } else {
+    hero.className = 'hero idle-h'; orb.className = 'hero-orb';
+    $('#heroTitle').textContent = '服务器空闲 · 一切运行良好';
+    $('#heroSub').textContent = `4 张显卡均处于待命状态（最高温度 ${Math.round(maxTemp)}°C · ${tempWord(maxTemp)}），随时可接新任务`;
+  }
+
+  $('#hGpu').textContent = `${avgGpu.toFixed(0)}%`;
+  $('#hGpu').style.color = avgGpu > 0 ? C.cyan : 'inherit';
+  $('#hVram').textContent = `${vPct.toFixed(0)}%`;
+  $('#hVram').style.color = vPct >= 85 ? C.amber : 'inherit';
+  $('#hCpu').textContent = `${d.cpu.total.toFixed(0)}%`;
+  $('#hMem').textContent = `${memPct.toFixed(0)}%`;
+
+  syncNativeChrome(activeTs.length, avgTaskPct, busyGpus, gs.length);
+}
+
+// ---------- 2. Generation Tasks ----------
+function renderTasks(){
+  const srv = activeSrvObj();
+  const d = srv?.data; if (!d) return;
+  const ts = d.tasks || [];
+  const sec = $('#tasksSection');
+  const wrap = $('#tasksWrap');
+  const now = Date.now()/1000 - skew;
+  const activeTs = ts.filter(t => t.start);
+  const pend = ts.reduce((a, t) => a + (t.pending || 0), 0);
+
+  if (activeTs.length + pend > 0) { wasGenerating = true; idleTicks = 0; }
+  else if (wasGenerating) {
+    idleTicks++;
+    if (idleTicks >= 4) {
+      wasGenerating = false; idleTicks = 0;
+      toast('✓ 所有视频/图像生成任务已完成');
+      nativeNotify('服务器监控', '所有生成任务已完成，显卡已恢复空闲。');
+    }
+  }
+
+  renderHero(d);
+
+  if (!ts.length) {
+    sec.hidden = true;
+    return;
+  }
+  sec.hidden = false;
+
+  if (!activeTs.length && !pend) {
+    $('#taskSub').textContent = `${ts.length} 个生成通道待命中`;
+    wrap.innerHTML = `<div class="task-idle-bar">
+      <span><span class="badge run" style="margin-right:8px">空闲待命</span>当前没有正在生成的视频或图像任务</span>
+      <span>共 ${ts.length} 个 ComfyUI 通道在线，提交新任务后将自动显示进度条与剩余时间</span>
+    </div>`;
+    return;
+  }
+
+  $('#taskSub').textContent = `${activeTs.length} 个正在生成${pend ? ` · ${pend} 个排队等待` : ''} · 进度条每秒实时推进`;
+  wrap.innerHTML = `<div class="grid tasks">` + activeTs.map(t => {
+    const title = t.gpu != null ? `显卡 ${t.gpu}` : esc(t.name);
+    const {p, rem, el, approx} = calcTaskPct(t, now);
+    const end = t.expectedEnd;
+    const qEta = rem != null && t.avg ? rem + (t.pending || 0) * t.avg : null;
+    const clipTitle = [t.project, t.clip].filter(Boolean).join(' / ');
+    const specTxt = [t.model, t.res, t.steps ? `${t.steps}步` : ''].filter(Boolean).join(' · ');
+    const pctStr = p != null ? `${approx ? '~' : ''}${p.toFixed(0)}<small style="font-size:14px;color:var(--sub)">%</small>` : '--';
+    return `<div class="card task${t.overdue ? ' over' : ''}">
+      <div class="hd"><span class="badge busy">生成中</span><span class="n">${title}</span><span class="s">${esc(t.phase || '执行中')}</span></div>
+      ${(clipTitle || specTxt) ? `<div class="clipbar">${clipTitle ? `<span>🎬 ${esc(clipTitle)}</span>` : ''}${specTxt ? `<span class="spec">${esc(specTxt)}</span>` : ''}</div>` : ''}
+      <div class="pbig"><i style="width:${Math.max(4, p ?? 4)}%"></i></div>
+      <div class="nums"><span class="big num">${pctStr}</span>
+        <span class="eta">${t.overdue ? '即将完成' : (rem != null ? '预计剩余' : '当前进度')}<b class="num">${rem != null ? hms(rem) : esc(t.phase || '进行中')}</b></span></div>
+      <div class="meta2">
+        <span>已用时 <b class="num">${hms(el)}</b></span>
+        ${end ? `<span>预计 <b>${clock(end + skew)}</b> 完成</span>` : ''}
+        ${t.spi ? `<span>步速 <b>${t.spi.toFixed(1)} 秒/步</b></span>` : ''}
+        ${t.pending ? `<span>排队 <b>${t.pending}</b> 个${qEta != null ? `（全完约 ${clock(now + qEta + skew)}）` : ''}</span>` : ''}
+      </div>
+    </div>`;
+  }).join('') + `</div>`;
+}
+setInterval(renderTasks, 1000);
+
+// ---------- 3. GPU Cards ----------
+function ring(p,color){ const r=37,c=2*Math.PI*r,o=c*(1-Math.min(p,100)/100);
+  return `<svg viewBox="0 0 86 86"><defs><linearGradient id="g${color.slice(1)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity=".55"/></linearGradient></defs>
+  <circle cx="43" cy="43" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="7.5"/>
+  <circle cx="43" cy="43" r="${r}" fill="none" stroke="url(#g${color.slice(1)})" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${o}" style="transition:stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 0 6px ${hexA(color,.45)})"/></svg>`; }
+
+function buildGpus(gs){
+  $('#gpus').style.gridTemplateColumns = gs.length === 1 ? 'minmax(0, 560px)' : '';
+  $('#gpus').innerHTML = gs.map(g=>{
+    const isNpu = g.kind === 'npu';
+    const lbl = isNpu ? `NPU ${g.index}` : `显卡 ${g.index}`;
+    return `<div class="card gpu" id="gpu${g.index}">
+    <div class="head"><div class="ring" data-r></div>
+      <div class="meta">
+        <div class="t">${lbl} <em>${esc((g.name||'').replace('NVIDIA GeForce ','').replace('NVIDIA ',''))}</em></div>
+        <div class="gstats">
+          <span>温度 <b data-temp></b></span>
+          <span>功耗 <b data-pow></b></span>
+        </div>
+      </div>
+    </div>
+    <div class="barrow"><div class="l"><span>${isNpu ? 'NPU 显存' : '显存占用'}</span><b class="num" data-mem></b></div><div class="bar"><i data-memb></i></div></div>
+    <canvas class="hist"></canvas>
+    <div class="gprocs" data-procs></div>
+  </div>`;
+  }).join('');
+}
+
+function renderGpus(gs, tasks){
+  if(!gs.length){ $('#gpus').innerHTML='<div class="card empty">未检测到显卡 / NPU</div>'; return; }
+  const sig = gs.map(g => `${g.index}:${g.kind||''}:${g.offline?1:0}`).join(',');
+  if($('#gpus').dataset.sig !== sig){ buildGpus(gs); $('#gpus').dataset.sig = sig; }
+  const taskByGpu = new Map((tasks || []).map(t => [t.gpu, t]));
+  for(const g of gs){
+    const el=$('#gpu'+g.index), q=s=>el.querySelector(s);
+    if (g.offline) {
+      el.classList.add('err-g');
+      el.classList.remove('active-g');
+      q('[data-r]').innerHTML = ring(100, C.red) + `<div class="c"><div><b style="color:var(--red);font-size:15px">异常</b><span>掉卡</span></div></div>`;
+      q('[data-temp]').innerHTML = `<span style="color:var(--red)">不可读取</span>`;
+      q('[data-pow]').textContent = '--';
+      q('[data-mem]').textContent = g.error || '总线异常';
+      Object.assign(q('[data-memb]').style, {width: '100%', background: C.red});
+      q('[data-procs]').innerHTML = `<div class="idle" style="color:var(--red)">⚠️ ${esc(g.error || 'GPU 掉卡（Xid 79），需重启恢复')}</div>`;
+      continue;
+    }
+    el.classList.remove('err-g');
+    const u=g.util??0, mp=pct(g.memUsed,g.memTotal);
+    const tObj = taskByGpu.get(g.index);
+    el.classList.toggle('active-g', u > 5 || Boolean(tObj?.start));
+    q('[data-r]').innerHTML = ring(u,lvl(u))+`<div class="c"><div><b class="num">${Math.round(u)}%</b><span>${g.kind==='npu'?'AICore':'忙碌度'}</span></div></div>`;
+    const tCol = g.temp>80?C.red:g.temp>68?C.amber:'inherit';
+    q('[data-temp]').innerHTML = `<span style="color:${tCol}">${g.temp??'--'}°C · ${tempWord(g.temp)}</span>`;
+    q('[data-pow]').textContent = g.power!=null?`${Math.round(g.power)} / ${Math.round(g.powerLimit??300)} W`:'--';
+    q('[data-mem]').textContent = `${fmtMiB(g.memUsed)} / ${fmtMiB(g.memTotal)} (${mp.toFixed(0)}%)`;
+    Object.assign(q('[data-memb]').style,{width:mp+'%',background:`linear-gradient(90deg,${C.amber},${lvl(mp)})`});
+    chart(q('canvas'),[{data:H.gpuU[g.index]||[],color:C.green},{data:H.gpuM[g.index]||[],color:C.amber,fill:.1}],{max:100,fmt:v=>v+'%',pad:[4,4,4,32],ticks:2,xaxis:false});
+    q('[data-procs]').innerHTML = g.procs.length
+      ? g.procs.sort((a,b)=>(b.mem||0)-(a.mem||0)).slice(0,2).map(p=>`<div class="gproc"><span class="u">${esc(p.user)}</span><span class="cmd" title="${esc(p.cmd)}">${esc(friendlyProcLabel(p.cmd, tObj, p.cwd))}</span><span class="m num">${fmtMiB(p.mem)}</span></div>`).join('')
+      : '<div class="idle">空闲 · 当前无程序使用此卡</div>';
+  }
+}
+
+// ---------- 4. Who is doing what (Zero-Flicker Hysteresis + Process Tree Rollup) ----------
+const AV = ['#4fd1ff','#9a8cff','#3ee6a8','#ffb547','#ff7ad9','#7aa2ff'];
+// Per-server anti-flicker memory: serverName -> { items: Map(fullKey -> trackedObj), userSeq: Map, seq: 0, lastSig: '' }
+const actMem = new Map();
+const HOLD_SECONDS = 15;
+
+function getActStore(srvName){
+  if (!actMem.has(srvName)) actMem.set(srvName, {items: new Map(), userOrder: new Map(), seq: 0});
+  return actMem.get(srvName);
+}
+
+function renderActs(tickOnly = false){
+  const srv = activeSrvObj();
+  const d = srv?.data;
+  if (!d) return;
+
+  // On 1-second timer tick, ONLY update live ComfyUI progress numbers in-place — NEVER rebuild or re-sort cards!
+  if (tickOnly) {
+    const snow = Date.now()/1000 - skew;
+    const tasks = d.tasks || [];
+    document.querySelectorAll('#acts [data-comfy-gpus]').forEach(el => {
+      const gset = new Set((el.dataset.comfyGpus || '').split(',').filter(Boolean).map(Number));
+      const activeTs = tasks.filter(t => t.start && (gset.size ? gset.has(t.gpu) : true));
+      const t = activeTs[0];
+      if (!t) return;
+      const {p, rem, approx} = calcTaskPct(t, snow);
+      const pTxt = p != null ? `${approx ? '~' : ''}${p.toFixed(0)}%` : '--';
+      const bEl = el.querySelector('b.num');
+      const iEl = el.querySelector('.pb > i');
+      if (bEl) bEl.textContent = rem != null ? `${pTxt} · 剩 ${hms(rem)}` : pTxt;
+      if (iEl && p != null) iEl.style.width = `${Math.max(4, p)}%`;
+    });
+    return;
+  }
+
+  const store = getActStore(srv.server);
+  const now = d.ts || (Date.now() / 1000);
+  const tasks = d.tasks || [];
+
+  // 1) Map GPU VRAM & GPU indices by PID
+  const gmem = {}, ggpu = {}, gprocMeta = {};
+  for (const g of (d.gpus || [])) {
+    for (const gp of (g.procs || [])) {
+      gmem[gp.pid] = (gmem[gp.pid] || 0) + (gp.mem || 0);
+      (ggpu[gp.pid] ??= new Set()).add(g.index);
+      gprocMeta[gp.pid] = gp;
+    }
+  }
+
+  // 2) Build PID lookup and synthesize any GPU PID missing from d.procs
+  const byPid = new Map();
+  for (const p of (d.procs || [])) {
+    if (p.pid === d.selfPid) continue;
+    byPid.set(p.pid, p);
+  }
+  for (const [pidStr, gp] of Object.entries(gprocMeta)) {
+    const pid = Number(pidStr);
+    if (!byPid.has(pid)) {
+      byPid.set(pid, {
+        pid, ppid: 0, rootPid: pid, cpu: 0, cpuAvg: 0, rss: 1048576,
+        name: 'gpu-proc', state: 'S', user: gp.user || 'unknown',
+        cmd: gp.cmd || '', cwd: gp.cwd || '', start: now,
+      });
+    }
+  }
+
+  // 3) Roll up child workers (DataLoader / multiprocessing.spawn / torchrun ranks) to rootPid
+  const treeGroups = new Map();
+  for (const p of byPid.values()) {
+    const rpid = (p.rootPid && byPid.has(p.rootPid)) ? p.rootPid : p.pid;
+    let grp = treeGroups.get(rpid);
+    if (!grp) {
+      grp = {root: byPid.get(rpid) || p, procs: [], cpu: 0, cpuAvg: 0, rss: 0, gpu: 0, gpus: new Set(), start: Infinity};
+      treeGroups.set(rpid, grp);
+    }
+    grp.procs.push(p);
+    grp.cpu += (p.cpu || 0);
+    grp.cpuAvg += (p.cpuAvg != null ? p.cpuAvg : (p.cpu || 0));
+    // Avoid double-counting shared memory across many workers excessively; sum main + unique RSS cap
+    grp.rss += (p.rss || 0);
+    grp.gpu += (gmem[p.pid] || 0);
+    if (p.start) grp.start = Math.min(grp.start, p.start);
+    (ggpu[p.pid] || []).forEach(x => grp.gpus.add(x));
+  }
+
+  // 4) Classify each rolled-up process tree and aggregate by (user, semantic key)
+  const observed = new Map();
+  const livePids = new Set(byPid.keys());
+
+  for (const grp of treeGroups.values()) {
+    // Pick the most informative command in the tree (prefer non-launcher / non-spawn command with GPU or longest script arg)
+    let bestProc = grp.root;
+    for (const mp of grp.procs) {
+      if (/\.(py|sh|ts|js)\b/.test(mp.cmd) && !/multiprocessing|torchrun|deepspeed|accelerate\s+launch/.test(mp.cmd)) {
+        if ((gmem[mp.pid] || 0) >= (gmem[bestProc.pid] || 0)) bestProc = mp;
+      }
+    }
+    const user = bestProc.user || grp.root.user || '?';
+    if (SYS_USERS.has(user) && grp.gpu <= 0) continue;
+
+    const c = classifyUniversal(bestProc.cmd, bestProc.cwd || grp.root.cwd || '', grp.gpu > 0);
+    if (!c || c.ignore) continue;
+
+    //System account `root` should only show up if running real GPU workloads or heavy explicit training/inference jobs
+    if (user === 'root' && grp.gpu <= 0 && c.tier > 2) continue;
+
+    const fullKey = `${user}::${c.key}`;
+    let agg = observed.get(fullKey);
+    if (!agg) {
+      agg = {
+        fullKey, user, ...c,
+        cpu: 0, cpuAvg: 0, rss: 0, gpu: 0,
+        gpus: new Set(), pids: new Set(), subUsers: new Set(),
+        start: Infinity, procCnt: 0, mainJobs: 0, cmd: bestProc.cmd,
+      };
+      observed.set(fullKey, agg);
+    }
+    agg.cpu += grp.cpu;
+    agg.cpuAvg += grp.cpuAvg;
+    agg.rss += grp.rss;
+    agg.gpu += grp.gpu;
+    grp.gpus.forEach(x => agg.gpus.add(x));
+    grp.procs.forEach(x => agg.pids.add(x.pid));
+    if (c.subUser && SHARED_USERS.has(user) && c.subUser !== user) agg.subUsers.add(c.subUser);
+    if (isFinite(grp.start)) agg.start = Math.min(agg.start, grp.start);
+    agg.procCnt += grp.procs.length;
+    agg.mainJobs += 1;
+  }
+
+  // 5) Schmitt-Trigger Hysteresis: prevent 1-tick spikes from popping in & prevent brief dips from flickering out
+  for (const [fullKey, agg] of observed.entries()) {
+    const prev = store.items.get(fullKey);
+    const hasGpu = agg.gpu > 0 || agg.gpus.size > 0;
+    const isResidentSvc = agg.resident && (hasGpu || agg.rss >= 220 * 1048576 || agg.tag === 'comfy');
+    const strongCpu = agg.cpuAvg >= 8.0 || agg.rss >= 2.0 * 1073741824;
+    const keepAliveCpu = agg.cpuAvg >= 2.5 || agg.rss >= 1.5 * 1073741824;
+
+    const hits = (prev ? prev.hits : 0) + (hasGpu || isResidentSvc || strongCpu ? 1 : 0);
+    let visible = prev ? prev.visible : false;
+    if (!visible) {
+      if (hasGpu || isResidentSvc || hits >= 2) visible = true;
+    }
+
+    if (!store.userOrder.has(agg.user)) store.userOrder.set(agg.user, ++store.seq);
+    store.items.set(fullKey, {
+      ...agg,
+      hits,
+      visible,
+      order: prev ? prev.order : (++store.seq),
+      lastActiveAt: (hasGpu || isResidentSvc || keepAliveCpu) ? now : (prev?.lastActiveAt ?? 0),
+      lastSeenAt: now,
+    });
+  }
+
+  // Expire disappeared or cooled-down items cleanly
+  for (const [fullKey, item] of [...store.items.entries()]) {
+    if (observed.has(fullKey)) {
+      const hasGpu = item.gpu > 0 || item.gpus.size > 0;
+      const isResidentSvc = item.resident && (hasGpu || item.rss >= 220 * 1048576 || item.tag === 'comfy');
+      if (!hasGpu && !isResidentSvc && (now - item.lastActiveAt > HOLD_SECONDS)) {
+        store.items.delete(fullKey);
+      }
+      continue;
+    }
+    // Not in observed this tick: check if any of its PIDs are still alive
+    const anyAlive = [...item.pids].some(pid => livePids.has(pid));
+    if (!anyAlive || (now - item.lastSeenAt > HOLD_SECONDS)) {
+      store.items.delete(fullKey);
+    }
+  }
+
+  // 6) Group visible items by user with STABLE sticky ordering (no swapping on minor CPU changes!)
+  const byUser = new Map();
+  for (const item of store.items.values()) {
+    if (!item.visible) continue;
+    if (!byUser.has(item.user)) byUser.set(item.user, []);
+    byUser.get(item.user).push(item);
+  }
+
+  const users = [...byUser.entries()].map(([u, acts]) => {
+    // Sort stably: GPU user tasks first, then tier, then creation order (sticky!)
+    acts.sort((a, b) => {
+      const aGpu = a.gpu > 0 ? 1 : 0, bGpu = b.gpu > 0 ? 1 : 0;
+      if (aGpu !== bGpu) return bGpu - aGpu;
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      return a.order - b.order;
+    });
+    const hasGpuUser = acts.some(x => x.gpu > 0) ? 1 : 0;
+    return {u, acts, hasGpuUser, uOrder: store.userOrder.get(u) || 0};
+  }).sort((a, b) => (b.hasGpuUser - a.hasGpuUser) || (a.uOrder - b.uOrder));
+
+  const nAct = users.reduce((s, x) => s + x.acts.length, 0);
+  $('#actSub').textContent = users.length ? `当前 ${users.length} 位用户 · ${nAct} 项稳定活动` : '';
+
+  const container = $('#acts');
+  if (!users.length) {
+    if (!container.querySelector('.empty')) {
+      container.innerHTML = '<div class="card empty">当前没有用户在运行计算或模型服务任务</div>';
+    }
+    return;
+  }
+
+  const snow = Date.now()/1000 - skew;
+  const html = users.map(({u, acts}) => {
+    const col = AV[[...u].reduce((s, ch) => s + ch.charCodeAt(0), 0) % AV.length];
+    const shown = acts.slice(0, 6);
+    const subOwners = [...new Set(acts.flatMap(a => [...a.subUsers]))];
+    const ownerHint = subOwners.length ? ` <span class="badge" style="margin-left:4px;color:var(--cyan);border-color:rgba(79,209,255,.3)">工作区: ${esc(subOwners.join(', '))}</span>` : '';
+
+    return `<div class="card ucard" data-user-card="${esc(u)}"><div class="uh"><span class="av" style="background:${col}">${esc(u[0]?.toUpperCase()||'?')}</span><span class="nm">${esc(u)}</span>${ownerHint}
+      <span class="sm">${acts.length} 项活动</span></div>
+      ${shown.map(a => {
+        const el = isFinite(a.start) ? Math.max(0, now - a.start) : null;
+        const gpuArr = [...a.gpus].sort((x, y) => x - y);
+        let eta = '', bar = '', comfyAttr = '';
+        if (a.tag === 'comfy') {
+          comfyAttr = ` data-comfy-gpus="${gpuArr.join(',')}"`;
+          const activeTs = tasks.filter(t => t.start && (a.gpus.size ? a.gpus.has(t.gpu) : true));
+          const t = activeTs[0];
+          if (t) {
+            const {p, rem, approx} = calcTaskPct(t, snow);
+            const pTxt = p != null ? `${approx ? '~' : ''}${p.toFixed(0)}%` : '--';
+            eta = rem != null
+              ? `进度 <b class="num">${pTxt} · 剩 ${hms(rem)}</b>` + (activeTs.length > 1 ? `<span>${activeTs.length} 卡并行生成</span>` : (t.clip ? `<span>${esc(t.clip)}</span>` : ''))
+              : `进度 <b class="num">${pTxt}</b><span>${esc(t.phase || '执行中')}</span>`;
+            bar = `<div class="pb"><i style="width:${Math.max(4, p ?? 4)}%"></i></div>`;
+          } else {
+            eta = `服务待命<b>空闲</b>`;
+          }
+        } else if (a.kind === 'svc') {
+          eta = a.cpuAvg >= 15 ? `服务繁忙<b>处理中</b>` : `常驻服务<b>运行中</b>`;
+        } else if (a.gpu > 0 && a.cpuAvg < 1.0) {
+          eta = `占用显存<b>待命 / 挂起</b>`;
+        } else {
+          eta = `持续计算<b>进行中</b>`;
+        }
+
+        const subTag = a.subUsers.size ? `[${[...a.subUsers].join(',')}] ` : '';
+        const procDesc = a.mainJobs > 1 ? ` · ${a.mainJobs} 卡/实例` : (a.procCnt > 1 ? ` · 含 ${a.procCnt - 1} 个子进程` : '');
+        const pidList = [...a.pids].sort((x, y) => x - y);
+        const stopBtn = pidList.length
+          ? `<button class="btn danger manage" style="margin-top:6px;padding:3px 9px;font-size:11.5px" data-kill-act="${esc(a.fullKey)}">停止任务</button>`
+          : '';
+
+        return `<div class="act"><div class="ic">${a.ic}</div><div class="bd"><div class="t">${esc(a.label)}${gpuArr.length ? ` <span class="badge run">显卡 ${gpuArr.join(',')}</span>` : ''}</div>
+          <div class="d" title="${esc(a.cmd)}">${esc(subTag + (a.detail || ''))}${procDesc}</div>
+          <div class="r">${el != null ? `<span>已运行 <b class="num">${dur(el)}</b></span>` : ''}<span>CPU <b class="num">${a.cpuAvg.toFixed(0)}%</b></span><span>内存 <b class="num">${fmtB(a.rss)}</b></span>${a.gpu ? `<span>显存 <b class="num">${fmtMiB(a.gpu)}</b></span>` : ''}</div></div>
+          <div class="eta"${comfyAttr}>${eta}${bar}${stopBtn}</div></div>`;
+      }).join('')}
+      ${acts.length > 6 ? `<div class="more">还有 ${acts.length - 6} 项活动…</div>` : ''}</div>`;
+  }).join('');
+
+  window._actMap = new Map([...store.items.entries()].filter(([, v]) => v.visible));
+  container.innerHTML = html;
+}
+setInterval(() => { if (state && activeView !== 'all') renderActs(true); }, 1000);
+
+// ---------- Cluster Overview & Node Switcher ----------
+function isGpuFree(g){
+  if (g.offline) return false;
+  const mp = pct(g.memUsed || 0, g.memTotal || 0);
+  return (g.util || 0) <= 5 && mp < 15;
+}
+
+function renderNodeBar(srvs){
+  const onlineCnt = srvs.filter(s => s.status === 'online').length;
+  const tabs = [
+    `<button class="ntab${activeView==='all'?' on':''}" data-view="all"><i class="ndot ${onlineCnt===srvs.length?'on':onlineCnt?'warn':'off'}"></i>全部集群 <small class="num">${onlineCnt}/${srvs.length}</small></button>`
+  ];
+  for (const s of srvs) {
+    const cls = s.status === 'online' ? 'on' : (s.status === 'stale' || s.status === 'connecting' ? 'warn' : 'off');
+    const gs = s.data?.gpus || [];
+    let tag = s.gpuHint || '';
+    if (s.status === 'online' && gs.length) {
+      if (s.kind === 'npu' || gs[0]?.kind === 'npu') {
+        tag = `${Math.round(gs[0].util || 0)}%`;
+      } else {
+        const freeN = gs.filter(isGpuFree).length;
+        const badN = gs.filter(g => g.offline).length;
+        tag = badN ? `${freeN}空/${badN}异常` : (freeN === gs.length ? '全空' : `${freeN}/${gs.length}空`);
+      }
+    } else if (s.status === 'offline') {
+      tag = '离线';
+    }
+    tabs.push(`<button class="ntab${activeView===s.server?' on':''}" data-view="${esc(s.server)}"><i class="ndot ${cls}"></i>${esc(s.server)} <small class="num">${esc(tag)}</small></button>`);
+  }
+  $('#nodeBar').innerHTML = tabs.join('');
+}
+
+function formatSessionSummary(ms){
+  if (!ms || !ms.total) return {short: '', tip: ''};
+  const tags = [];
+  const lines = [];
+  if (ms.ssh?.length) {
+    tags.push(`SSH×${ms.ssh.length}`);
+    ms.ssh.forEach(x => lines.push(`SSH: ${x.user} (${x.tty}${(!hideIp && x.from) ? ' · ' + x.from : ''})`));
+  }
+  if (ms.tmux?.length) {
+    tags.push(`tmux×${ms.tmux.length}`);
+    ms.tmux.forEach(x => lines.push(`tmux: ${x.name} (${x.windows}窗口 · ${x.attached ? '已连' : '后台'})`));
+  }
+  if (ms.screen?.length) {
+    tags.push(`screen×${ms.screen.length}`);
+    ms.screen.forEach(x => lines.push(`screen: ${x.name} (${x.attached ? '已连' : '后台'})`));
+  }
+  if (ms.ide?.length) {
+    tags.push(ms.ide.map(x => x.kind).join('/'));
+    ms.ide.forEach(x => lines.push(`IDE: ${x.kind} (${x.user})`));
+  }
+  return {short: tags.join(' · '), tip: lines.join('\n')};
+}
+
+function renderMySessionBar(d){
+  const bar = $('#mySessBar');
+  const ms = d?.mySessions;
+  if (!ms || !ms.total) { bar.hidden = true; return; }
+  const chips = [];
+  for (const x of (ms.ssh || [])) {
+    chips.push(`<span class="sess-chip">💻 SSH · ${esc(x.user)} <small>${esc(x.tty)}${(!hideIp && x.from) ? ' · ' + esc(x.from) : ''}</small></span>`);
+  }
+  for (const x of (ms.tmux || [])) {
+    chips.push(`<span class="sess-chip">🪟 tmux · ${esc(x.name)} <small>${x.windows}窗口 · ${x.attached ? '已连接' : '后台'}</small></span>`);
+  }
+  for (const x of (ms.screen || [])) {
+    chips.push(`<span class="sess-chip">📺 screen · ${esc(x.name)} <small>${x.attached ? '已连接' : '后台'}</small></span>`);
+  }
+  for (const x of (ms.ide || [])) {
+    chips.push(`<span class="sess-chip">⚡ ${esc(x.kind)} <small>${esc(x.user)}</small></span>`);
+  }
+  bar.hidden = false;
+  bar.innerHTML = `<span class="lbl">我的活跃会话 (${ms.total})</span>${chips.join('')}`;
+}
+
+function renderClusterOverview(srvs){
+  let onlineCnt = 0, totalGpu = 0, freeGpu = 0, badGpu = 0, vUsed = 0, vTot = 0;
+  let mySessNodes = 0, mySessTotal = 0;
+  let npuSummary = '离线';
+  const freeNodes = [];
+
+  for (const s of srvs) {
+    if (s.status === 'online') onlineCnt++;
+    const ms = s.data?.mySessions;
+    if (ms && ms.total > 0) { mySessNodes++; mySessTotal += ms.total; }
+    const gs = s.data?.gpus || [];
+    const isNpuNode = s.kind === 'npu' || gs[0]?.kind === 'npu';
+    if (isNpuNode) {
+      if (s.status === 'online' && gs[0]) {
+        npuSummary = `${Math.round(gs[0].util || 0)}% · ${gs[0].temp != null ? Math.round(gs[0].temp) + '°C' : '在线'}`;
+      }
+      continue;
+    }
+    let nodeFree = 0;
+    for (const g of gs) {
+      if (g.offline) { badGpu++; continue; }
+      totalGpu++;
+      if (isGpuFree(g)) { freeGpu++; nodeFree++; }
+      vUsed += (g.memUsed || 0);
+      vTot += (g.memTotal || 0);
+    }
+    if (s.status === 'online' && gs.length && nodeFree === gs.filter(x => !x.offline).length) {
+      freeNodes.push(s.server);
+    }
+  }
+
+  const vPct = pct(vUsed, vTot);
+  const hero = $('#clusterHero'), orb = $('#clusterOrb');
+  if (onlineCnt === 0) {
+    hero.className = 'hero warn-h'; orb.className = 'hero-orb warn';
+    $('#clusterTitle').textContent = '正在连接算力集群…';
+  } else if (badGpu > 0 && freeGpu === 0) {
+    hero.className = 'hero warn-h'; orb.className = 'hero-orb warn';
+    $('#clusterTitle').textContent = `${onlineCnt}/${srvs.length} 台在线 · 所有 GPU 忙碌（${badGpu} 张异常）`;
+  } else if (freeGpu > 0) {
+    hero.className = 'hero idle-h'; orb.className = 'hero-orb';
+    $('#clusterTitle').textContent = `${onlineCnt}/${srvs.length} 台在线 · ${freeGpu} 张显卡空闲可用`;
+  } else {
+    hero.className = 'hero'; orb.className = 'hero-orb busy';
+    $('#clusterTitle').textContent = `${onlineCnt}/${srvs.length} 台在线 · 全部 ${totalGpu} 张显卡计算中`;
+  }
+  const subParts = [];
+  if (freeNodes.length) subParts.push(`全空节点：${freeNodes.join('、')}`);
+  if (badGpu > 0) subParts.push(`${badGpu} 张 GPU 掉卡异常`);
+  subParts.push('点击任意卡片进入该服务器详情与进程管理');
+  $('#clusterSub').textContent = subParts.join(' · ');
+
+  $('#cNodes').textContent = `${onlineCnt} / ${srvs.length}`;
+  $('#cFree').textContent = `${freeGpu} / ${totalGpu}`;
+  $('#cFree').style.color = freeGpu > 0 ? C.green : C.amber;
+  $('#cVram').textContent = vTot ? `${vPct.toFixed(0)}%` : '--';
+  $('#cSess').textContent = mySessTotal > 0 ? `${mySessNodes}台 · ${mySessTotal}个` : '无';
+  $('#cSess').style.color = mySessTotal > 0 ? C.cyan : 'var(--sub)';
+  $('#cNpu').textContent = npuSummary;
+
+  syncNativeChrome(0, 0, totalGpu - freeGpu, totalGpu);
+
+  $('#clusterGrid').innerHTML = srvs.map(s => {
+    const d = s.data;
+    const gs = d?.gpus || [];
+    const isNpu = s.kind === 'npu' || gs[0]?.kind === 'npu';
+    const stCls = s.status === 'online' ? 'on' : (s.status === 'stale' || s.status === 'connecting' ? 'warn' : 'off');
+
+    let badge = '<span class="badge exit">连接中</span>';
+    if (s.status === 'offline') {
+      badge = '<span class="badge" style="color:var(--red);border-color:rgba(255,92,122,.4);background:rgba(255,92,122,.1)">离线</span>';
+    } else if (gs.length) {
+      if (isNpu) {
+        const ok = String(gs[0].health || 'OK').toUpperCase() === 'OK';
+        badge = `<span class="badge ${ok?'run':''}">${ok ? 'NPU 健康' : esc(gs[0].health)}</span>`;
+      } else {
+        const badN = gs.filter(g => g.offline).length;
+        const freeN = gs.filter(isGpuFree).length;
+        const okN = gs.length - badN;
+        if (badN > 0) badge = `<span class="badge" style="color:var(--amber);border-color:rgba(255,181,71,.4);background:rgba(255,181,71,.1)">${freeN}空 · ${badN}掉卡</span>`;
+        else if (freeN === okN) badge = `<span class="badge run">${okN}/${okN} 全空</span>`;
+        else if (freeN > 0) badge = `<span class="badge busy">${freeN}/${okN} 空闲</span>`;
+        else badge = `<span class="badge" style="color:var(--amber);border-color:rgba(255,181,71,.35);background:rgba(255,181,71,.09)">${okN}/${okN} 忙碌</span>`;
+      }
+    }
+
+    let bodyHtml = '';
+    if (!d || !gs.length) {
+      bodyHtml = `<div class="empty" style="padding:12px 0">${s.status==='offline' ? ('无法连接：' + esc(maskIpText(s.error || 'SSH 断开'))) : '正在读取显卡数据…'}</div>`;
+    } else if (gs.length === 1) {
+      // Edge Dev Board (Atlas 200I DK A2 / Jetson Orin Nano): rich 2-column detail inside card
+      const g = gs[0];
+      const u = Math.round(g.util || 0);
+      const mp = pct(g.memUsed || 0, g.memTotal || 0);
+      const busy = !isGpuFree(g);
+      const users = [...new Set((g.procs || []).map(p => p.user).filter(Boolean))];
+      const who = users.length ? users.join(',') : (isNpu ? 'NPU 待命' : '空闲待命');
+      const memTxt = `${((g.memUsed||0)/1024).toFixed(1)} / ${((g.memTotal||0)/1024).toFixed(1)} GB`;
+      const boardTitle = g.boardModel || g.name || s.server;
+      const isTi = g.kind === 'ti_npu';
+      const chipLbl = isTi ? `${esc(g.name || 'C7x / MMA')}` : (isNpu ? `${esc((g.name||'Ascend NPU').replace(' NPU',''))} · AICore` : `${esc(g.name || 'Orin GPU')} · GPU`);
+      const sdkStr = [g.sdk, g.driver ? `驱动 ${g.driver}` : ''].filter(Boolean).join(' · ') || 'Linux aarch64';
+      const dk0 = (d.disks || [])[0];
+      const diskStr = dk0 ? `${fmtB(dk0.free, 0)} / ${fmtB(dk0.total, 0)}` : '--';
+      const memStr = `${fmtB(d.mem.used, 1)} / ${fmtB(d.mem.total, 1)}`;
+      const netRx = (d.net || []).reduce((a, n) => a + (n.rx || 0), 0);
+      const netTx = (d.net || []).reduce((a, n) => a + (n.tx || 0), 0);
+      const extraK = isTi ? '异构核' : (isNpu ? '大页内存' : 'CPU 温度');
+      const extraV = isTi ? (g.dspInfo || '--') : (isNpu ? (g.hugepages || '--') : (g.cpuTemp != null ? `${Math.round(g.cpuTemp)}°C` : '--'));
+      bodyHtml = `<div class="mgpu${busy?' busy':''}" style="padding:12px 14px">
+        <div class="edge-panel">
+          <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+            <div class="mgpu-top"><span class="mgpu-id" style="color:var(--txt);font-weight:600">${chipLbl}</span><span class="mgpu-util num" style="color:${u>5?lvl(u):'var(--txt)'}">${u}%</span></div>
+            <div class="bar"><i style="width:${mp.toFixed(1)}%;background:linear-gradient(90deg,${C.cyan},${lvl(mp)})"></i></div>
+            <div class="mgpu-mem num"><span>${isTi ? '系统内存' : (isNpu ? 'NPU 显存' : '统一显存')} ${mp.toFixed(0)}%</span><span>${memTxt}</span></div>
+            <div class="mgpu-bot num"><span>${g.temp!=null?Math.round(g.temp)+'°C':'--'}${g.power!=null?' · '+g.power.toFixed(1)+'W':(isTi && g.cpuTemp!=null ? ' · MPU '+Math.round(g.cpuTemp)+'°C' : '')} · ${esc(d.host.hostname || '')}</span><span class="mgpu-who${users.length?'':' free'}">${esc(who)}</span></div>
+          </div>
+          <div class="edge-specs num">
+            <div><span>型号</span><b title="${esc(boardTitle)}">${esc(boardTitle.replace('NVIDIA ','').replace('Developer Kit','DK'))}</b></div>
+            <div><span>框架</span><b title="${esc(sdkStr)}">${esc(sdkStr)}</b></div>
+            <div><span>CPU</span><b>${d.cpu.total.toFixed(0)}% · ${d.host.cores||'-'}核</b></div>
+            <div><span>内存</span><b>${memStr}</b></div>
+            <div><span>存储剩</span><b>${diskStr}</b></div>
+            <div><span>${extraK}</span><b>${esc(extraV)}</b></div>
+            <div><span>运行</span><b>${dur(d.uptime)}</b></div>
+            <div><span>网络</span><b>↓${fmtRate(netRx)} ↑${fmtRate(netTx)}</b></div>
+          </div>
+        </div>
+      </div>`;
+    } else {
+      bodyHtml = `<div class="mini-gpus">` + gs.map(g => {
+        if (g.offline) {
+          return `<div class="mgpu err">
+            <div class="mgpu-top"><span class="mgpu-id">GPU ${g.index}</span><span class="mgpu-util" style="color:var(--red);font-size:13px">掉卡</span></div>
+            <div class="bar"><i style="width:100%;background:var(--red)"></i></div>
+            <div class="mgpu-mem"><span>总线异常</span><span>Xid 79</span></div>
+            <div class="mgpu-bot"><span>--</span><span class="mgpu-who bad">需重启</span></div>
+          </div>`;
+        }
+        const u = Math.round(g.util || 0);
+        const mp = pct(g.memUsed || 0, g.memTotal || 0);
+        const busy = !isGpuFree(g);
+        const users = [...new Set((g.procs || []).map(p => p.user).filter(Boolean))];
+        const who = users.length ? users.join(',') : (isNpu ? 'NPU 待命' : '空闲');
+        const memTxt = `${((g.memUsed||0)/1024).toFixed(1)}/${((g.memTotal||0)/1024).toFixed(0)}G`;
+        const lbl = isNpu ? `${esc((g.name||'Ascend NPU').replace(' NPU',''))}` : `GPU ${g.index}`;
+        return `<div class="mgpu${busy?' busy':''}">
+          <div class="mgpu-top"><span class="mgpu-id">${lbl}</span><span class="mgpu-util num" style="color:${u>5?lvl(u):'var(--txt)'}">${u}%</span></div>
+          <div class="bar"><i style="width:${mp.toFixed(1)}%;background:linear-gradient(90deg,${C.cyan},${lvl(mp)})"></i></div>
+          <div class="mgpu-mem num"><span>显存 ${mp.toFixed(0)}%</span><span>${memTxt}</span></div>
+          <div class="mgpu-bot num"><span>${g.temp!=null?Math.round(g.temp)+'°C':'--'}${g.power!=null?' · '+Math.round(g.power)+'W':''}</span><span class="mgpu-who${users.length?'':' free'}" title="${esc(who)}">${esc(who)}</span></div>
+        </div>`;
+      }).join('') + `</div>`;
+    }
+
+    let footStats = '<span>等待主机数据…</span>';
+    if (d) {
+      const mPct = pct(d.mem.used, d.mem.total);
+      const dk = (d.disks || []).find(x => x.mount === '/data2') || (d.disks || []).find(x => x.mount === '/data1') || (d.disks || [])[0];
+      footStats = `<span>CPU <b>${d.cpu.total.toFixed(0)}%</b></span>`
+        + `<span>内存 <b>${mPct.toFixed(0)}%</b></span>`
+        + (dk ? `<span>${esc(dk.mount)} 剩 <b>${fmtB(dk.free, 0)}</b></span>` : '');
+    }
+
+    const ms = d?.mySessions;
+    const msInfo = formatSessionSummary(ms);
+    const sessBadge = (ms && ms.total > 0)
+      ? `<span class="sess-pill num" title="${esc(msInfo.tip)}">我的会话 ${ms.total} · ${esc(msInfo.short)}</span>`
+      : '';
+
+    return `<article class="node-card${s.status==='offline'?' off':''}" data-open-node="${esc(s.server)}">
+      <div class="node-hd">
+        <div class="node-hd-l">
+          <span class="dot ${stCls}"></span>
+          <span class="node-name">${esc(s.server)}</span>
+          ${hideIp ? '' : `<span class="node-ip num">${esc(s.ip || '')}</span>`}
+        </div>
+        <div class="node-badges">${sessBadge}${badge}</div>
+      </div>
+      ${bodyHtml}
+      <div class="node-ft num">
+        <div class="node-ft-stats">${footStats}</div>
+        <div class="node-quick-acts">
+          <button class="qbtn" data-ws-term="${esc(s.server)}" title="打开 SSH 终端">💻 终端</button>
+          <button class="qbtn sftp" data-ws-sftp="${esc(s.server)}" title="打开 SFTP 文件管理">📁 文件</button>
+          <span class="node-ft-go">详情 →</span>
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+// ---------- Main Render ----------
+function recordAllHistories(srvs){
+  for (const s of srvs) {
+    const d = s.data;
+    if (!d) continue;
+    if (d.ts === lastTsMap.get(s.server)) continue;
+    lastTsMap.set(s.server, d.ts);
+    const h = getH(s.server);
+    const gs = d.gpus || [];
+    const okGs = gs.filter(g => !g.offline);
+    const vU = okGs.reduce((a,g)=>a+(g.memUsed||0),0), vT = okGs.reduce((a,g)=>a+(g.memTotal||0),0);
+    const rx = (d.net||[]).reduce((a,n)=>a+n.rx,0), tx = (d.net||[]).reduce((a,n)=>a+n.tx,0);
+    push(h.cpu, d.cpu.total); push(h.mem, pct(d.mem.used, d.mem.total));
+    push(h.gpu, okGs.length ? okGs.reduce((a,g)=>a+(g.util||0),0)/okGs.length : 0);
+    push(h.vram, pct(vU, vT)); push(h.rx, rx); push(h.tx, tx); push(h.load, d.load[0]);
+    for (const g of gs) {
+      (h.gpuU[g.index]??=[]); (h.gpuM[g.index]??=[]);
+      push(h.gpuU[g.index], g.util||0); push(h.gpuM[g.index], pct(g.memUsed||0, g.memTotal||0));
+    }
+  }
+}
+
+function render(){
+  const srvs = state?.servers || [];
+  if (window.OpenXTermWorkspace) window.OpenXTermWorkspace.onStateUpdate(state);
+  if (window.AeroOpsFlight) window.AeroOpsFlight.onStateUpdate(state);
+  if (!srvs.length) {
+    $('#nodeBar').innerHTML = '';
+    $('#clusterView').hidden = false;
+    $('#detailView').hidden = true;
+    $('#detailToggleBtn').hidden = true;
+    $('#manageToggle').hidden = true;
+    $('#dot').className = 'dot warn';
+    $('#statusText').textContent = '等待配置';
+    $('#srvName').textContent = 'AeroOps 无人机算力与飞行终端';
+    $('#hostLine').textContent = '尚未添加机载/算力节点 · 点击下方按钮 1 分钟完成配置';
+    $('#banner').className = 'banner';
+    document.title = 'AeroOps · 无人机算力调度与飞行监控终端';
+    $('#clusterHero').className = 'hero idle-h';
+    $('#clusterOrb').className = 'hero-orb';
+    $('#clusterTitle').textContent = '欢迎使用 AeroOps 无人机算力与飞行终端！';
+    $('#clusterSub').textContent = '无需在服务器安装任何监控插件，只需通过 SSH 连接，即可实时查看 GPU / NPU / CPU / 内存 / 进程与 Docker 状态。';
+    $('#cNodes').textContent = '0';
+    $('#cFree').textContent = '--';
+    $('#cVram').textContent = '--';
+    $('#cSess').textContent = '0';
+    $('#cNpu').textContent = '--';
+    $('#clusterGrid').innerHTML = `<div class="empty-guide">
+      <h3>🚀 还没有配置要监控的服务器</h3>
+      <p>打开内置安装引导程序，手把手教你配置 SSH 免密登录、自动扫描本机 SSH 配置并测试连接。</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <button class="wiz-btn primary" onclick="openWizard(1)">🧭 启动新手安装引导</button>
+        <button class="wiz-btn" onclick="openWizard(3)">➕ 直接添加服务器</button>
+      </div>
+    </div>`;
+    return;
+  }
+  recordAllHistories(srvs);
+  renderNodeBar(srvs);
+
+  if (activeView !== 'all' && !srvs.some(s => s.server === activeView)) activeView = 'all';
+
+  const isAll = activeView === 'all';
+  $('#clusterView').hidden = !isAll;
+  $('#detailView').hidden = isAll;
+  $('#detailToggleBtn').hidden = isAll;
+  $('#manageToggle').hidden = isAll;
+
+  if (isAll) {
+    const onlineCnt = srvs.filter(s => s.status === 'online').length;
+    $('#dot').className = 'dot ' + (onlineCnt === srvs.length ? 'on' : onlineCnt > 0 ? 'warn' : 'off');
+    $('#statusText').textContent = `${onlineCnt}/${srvs.length} 在线`;
+    $('#srvName').textContent = 'AeroOps 无人机算力与飞行终端';
+    $('#hostLine').textContent = `${srvs.length} 台机载/算力节点 · 飞行与算力监控`;
+    $('#banner').className = 'banner';
+    document.title = 'AeroOps · 无人机算力调度与飞行监控终端';
+    renderClusterOverview(srvs);
+    return;
+  }
+
+  const srv = activeSrvObj(); if(!srv) return;
+  H = getH(srv.server);
+  const st = srv.status, d = srv.data;
+  $('#dot').className = 'dot ' + (st==='online'?'on':st==='stale'||st==='connecting'?'warn':'off');
+  $('#statusText').textContent = {online:'实时同步',stale:'数据延迟',connecting:'连接中…',offline:'已断开'}[st]||st;
+  const ban = $('#banner');
+  if(st==='offline'){ ban.className='banner show'; ban.textContent='无法连接到服务器，正在自动重试。'+(srv.error?' 详情：'+maskIpText(srv.error):''); } else ban.className='banner';
+  $('#srvName').textContent = srv.server;
+  if(!d) return;
+  document.title = `${srv.server} · AeroOps 无人机算力与飞行终端`;
+  $('#hostLine').textContent = `${d.host.hostname}${(!hideIp && srv.ip)?' · '+srv.ip:''} · 已连续运行 ${dur(d.uptime)}`;
+
+  const gs=d.gpus||[], okGs=gs.filter(g=>!g.offline), vT=okGs.reduce((a,g)=>a+(g.memTotal||0),0);
+  const isNpu = srv.kind === 'npu' || gs[0]?.kind === 'npu';
+  $('#gpuHeading').textContent = isNpu ? 'NPU 状态' : `${gs.length} 张显卡状态`;
+  $('#gpuSub').textContent = okGs.length?`${okGs.length} × ${okGs[0].name} · 共 ${(vT/1024).toFixed(0)} GB 显存`:'';
+  renderMySessionBar(d);
+  renderTasks();
+  renderGpus(gs, d.tasks);
+  renderActs();
+
+  if (!showAdvanced) return;
+
+  // Advanced charts & tables (only rendered when expanded)
+  $('#cpuTag').textContent = `当前 ${d.cpu.total.toFixed(1)}% · 负载 ${d.load.join(' / ')}`;
+  chart($('#cCpu'),[{data:H.cpu,color:C.cyan}],{max:100,fmt:v=>v+'%'});
+  const cores=$('#cores'); if(cores.children.length!==d.cpu.cores.length) cores.innerHTML=d.cpu.cores.map(()=>'<div class="core"></div>').join('');
+  d.cpu.cores.forEach((p,i)=>{ const el=cores.children[i]; el.style.background=heat(p); el.dataset.t=`核心 ${i} · ${p.toFixed(0)}%`; });
+
+  const m=d.mem;
+  $('#memTag').textContent = `${fmtB(m.total)}`;
+  $('#memStack').innerHTML = `<i style="width:${pct(m.used,m.total)}%;background:linear-gradient(90deg,${C.violet},#b9adff)"></i><i style="width:${pct(m.cached,m.total)}%;background:rgba(122,162,255,.45)"></i>`;
+  $('#memLegend').innerHTML = `<div><i style="background:${C.violet}"></i>已用<b class="num">${fmtB(m.used)}</b></div><div><i style="background:rgba(122,162,255,.6)"></i>缓存<b class="num">${fmtB(m.cached)}</b></div><div><i style="background:rgba(255,255,255,.15)"></i>可用<b class="num">${fmtB(m.available)}</b></div>`;
+  chart($('#cMem'),[{data:H.mem,color:C.violet}],{max:100,fmt:v=>v+'%'});
+  const su=m.swapTotal-m.swapFree, sp=pct(su,m.swapTotal);
+  $('#swapTxt').textContent = `${fmtB(su)} / ${fmtB(m.swapTotal)}`; Object.assign($('#swapBar').style,{width:sp+'%',background:lvl(sp)});
+
+  $('#netTag').textContent = `↓ ${fmtRate(H.rx.at(-1)||0)}  ↑ ${fmtRate(H.tx.at(-1)||0)}`;
+  chart($('#cNet'),[{data:H.rx,color:C.cyan},{data:H.tx,color:C.pink,fill:.12}],{fmt:v=>fmtB(v,0)+'/s',pad:[10,8,22,70]});
+  $('#ifaces').innerHTML = d.net.filter(n=>n.rxTotal+n.txTotal>0).sort((a,b)=>(b.rx+b.tx)-(a.rx+a.tx))
+    .map(n=>`<span class="chip">${esc(n.iface)}<b class="num">↓${fmtRate(n.rx)} ↑${fmtRate(n.tx)}</b></span>`).join('');
+
+  $('#disks').innerHTML = d.disks.map(k=>{ const p=pct(k.used,k.total); return `<div class="disk"><div class="l"><b>${esc(k.mount)} <span>${esc(k.dev)} · ${esc(k.fs)}</span></b><span class="num"><b style="color:${lvl(p)}">${p.toFixed(0)}%</b> · ${fmtB(k.used)} / ${fmtB(k.total)} · 剩余 ${fmtB(k.free)}</span></div>
+    <div class="bar"><i style="width:${p}%;background:linear-gradient(90deg,${C.cyan},${lvl(p)})"></i></div></div>`; }).join('');
+  $('#dio').innerHTML = d.diskio.map(k=>`<span class="chip">${esc(k.dev)}<b class="num">读 ${fmtRate(k.read)} · 写 ${fmtRate(k.write)}</b></span>`).join('');
+
+  renderProcs(d); renderDocker(d); renderTmux(d);
+}
+
+function isProtectedSysProc(r, selfPid){
+  if (r.pid <= 1 || r.pid === selfPid) return true;
+  if (/SM_INTERVAL|python3 -u -$/.test(r.cmd || '')) return true;
+  if (SYS_USERS.has(r.user) && !r.gpu) return true;
+  if (IGNORE_CMD_RE.test(r.cmd || '') && !r.gpu) return true;
+  if (r.user === 'root' && !r.gpu && !/\b(python|node|uvicorn|gunicorn|vllm|llama|ffmpeg|torchrun|deepspeed|docker)\b/i.test(r.cmd || '')) return true;
+  return false;
+}
+
+function renderProcs(d){
+  const gmem={}; d.gpus.forEach(g=>g.procs.forEach(p=>{ gmem[p.pid]=(gmem[p.pid]||0)+(p.mem||0); }));
+  let rows=d.procs.map(p=>({...p,gpu:gmem[p.pid]||0}));
+  d.gpus.forEach(g=>g.procs.forEach(p=>{ if(!rows.find(r=>r.pid===p.pid)) rows.push({pid:p.pid,user:p.user,cmd:p.cmd,name:shortCmd(p.cmd).split(' ')[0],cpu:0,rss:0,gpu:gmem[p.pid]}); }));
+  rows = rows.map(r => ({...r, sys: isProtectedSysProc(r, d.selfPid)}));
+  const q=$('#procSearch').value.trim().toLowerCase();
+  if(q) rows=rows.filter(r=>(r.cmd+' '+r.user+' '+r.pid).toLowerCase().includes(q));
+  if(procSort==='user') rows=rows.filter(r=>!r.sys).sort((a,b)=>(b.gpu-a.gpu)||(b.cpu-a.cpu)||(b.rss-a.rss));
+  else if(procSort==='gpu') rows=rows.filter(r=>r.gpu>0).sort((a,b)=>b.gpu-a.gpu);
+  else rows.sort((a,b)=>b[procSort]-a[procSort]);
+  rows=rows.slice(0,40);
+  const total=d.mem.total;
+  $('#procSub').textContent = procSort==='user'
+    ? `已过滤系统与监控自身进程 · 显示 ${rows.length} 个用户任务进程`
+    : `共 ${d.procCount} 个进程 · 显示前 ${rows.length} 个（系统关键进程已加锁保护）`;
+  $('#procBody').innerHTML = rows.length? rows.map(r=>{ const mp=pct(r.rss,total)*4;
+    const actCell = r.sys
+      ? `<span class="badge exit" title="系统或监控自身进程，禁止误杀">系统保护</span>`
+      : `<button class="btn danger" data-kill="${r.pid}">结束</button>`;
+    return `<tr><td class="num">${r.pid}</td><td class="user">${esc(r.user)}</td>
+    <td class="r num"><span class="minibar"><i style="width:${Math.min(r.cpu,100)}%;background:${C.cyan}"></i></span>${r.cpu.toFixed(1)}%</td>
+    <td class="r num"><span class="minibar"><i style="width:${Math.min(mp,100)}%;background:${C.violet}"></i></span>${fmtB(r.rss)}</td>
+    <td class="r num" style="color:${r.gpu?C.amber:'var(--mute)'}">${r.gpu?fmtMiB(r.gpu):'—'}</td>
+    <td class="cmd" title="${esc(maskIpText(r.cmd))}"><b>${esc(r.name)}</b>${esc(maskIpText(r.cmd))}</td>
+    <td class="manage">${actCell}</td></tr>`; }).join('')
+    : `<tr><td colspan="7" class="empty">${procSort==='user'?'当前没有可结束的用户任务进程（系统进程已自动隐藏）':(procSort==='gpu'?'当前没有进程在使用 GPU':'没有匹配的进程')}</td></tr>`;
+  window._rows = rows;
+}
+
+function renderDocker(d){
+  const ds=d.docker||[]; const run=ds.filter(c=>c.state==='running'||/^Up/.test(c.status)).length;
+  $('#dockerTag').textContent = `${run} 运行中 / 共 ${ds.length}`;
+  $('#docker').innerHTML = ds.length? ds.map(c=>{ const on=c.state==='running'||/^Up/.test(c.status);
+    return `<div class="item"><span class="badge ${on?'run':'exit'}">${on?'运行中':'已停止'}</span>
+    <div class="grow"><div class="n">${esc(c.name)}</div><div class="s" title="${esc(c.image)}">${esc(c.image)} · ${esc(c.status)}${c.ports?' · '+esc(maskIpText(c.ports)):''}</div></div>
+    <span class="manage">${on?`<button class="btn" data-dk="restart" data-n="${esc(c.name)}" data-sc="${esc(c.scope||'')}">重启</button><button class="btn danger" data-dk="stop" data-n="${esc(c.name)}" data-sc="${esc(c.scope||'')}">停止</button>`
+      :`<button class="btn primary" data-dk="start" data-n="${esc(c.name)}" data-sc="${esc(c.scope||'')}">启动</button>`}</span></div>`; }).join('') : '<div class="empty">没有容器</div>';
+}
+function renderTmux(d){
+  const ts=d.tmux||[]; $('#tmuxTag').textContent = `${ts.length} 个`;
+  $('#tmux').innerHTML = ts.length? ts.map(t=>`<div class="item"><span class="badge ${t.attached?'run':''}">${t.attached?'已连接':'后台'}</span>
+    <div class="grow"><div class="n">${esc(t.name)}</div><div class="s">${t.windows} 个窗口 · 创建于 ${new Date(t.created*1000).toLocaleString('zh-CN',{hour12:false})}</div></div>
+    <span class="manage"><button class="btn danger" data-tk="${esc(t.name)}">关闭</button></span></div>`).join('') : '<div class="empty">当前用户没有 tmux 会话</div>';
+  const us=[...new Set(d.users||[])];
+  $('#users').innerHTML = us.length? us.map(u=>`<span class="chip"><b>${esc(u)}</b> · ${(d.users||[]).filter(x=>x===u).length} 个终端</span>`).join('') : '<span class="empty" style="padding:0">无</span>';
+}
+
+// ---------- actions ----------
+let pending=null;
+function ask(o){ pending=o; $('#mTitle').innerHTML=o.title; $('#mDesc').textContent=o.desc; $('#mDetail').textContent=o.detail||''; $('#mForceWrap').style.display=o.force?'flex':'none';
+  $('#mForce').checked=false; const upd=()=>$('#mCmd').textContent=o.cmd($('#mForce').checked); upd(); $('#mForce').onchange=upd; $('#modal').classList.add('show'); }
+$('#mCancel').onclick=()=>{ $('#modal').classList.remove('show'); pending=null; };
+$('#modal').onclick=e=>{ if(e.target.id==='modal') $('#mCancel').onclick(); };
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') $('#mCancel').onclick(); });
+$('#mOk').onclick=async()=>{ if(!pending) return; const cur=activeSrvObj()||state.servers[0]; const o=pending, body={...o.body,confirm:true,server:cur.server}; if(o.force&&$('#mForce').checked) body.signal='KILL';
+  $('#modal').classList.remove('show'); pending=null;
+  try{ const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); toast((r.ok?'✓ ':'✗ ')+(r.msg||''),!r.ok); }
+  catch(e){ toast('✗ 请求失败：'+e,true); } };
+function toast(t,err){ const el=document.createElement('div'); el.className=err?'err':''; el.textContent=t; $('#toast').appendChild(el); setTimeout(()=>el.remove(),5000); }
+
+document.addEventListener('click',async e=>{
+  const tab=e.target.closest('[data-view]');
+  if(tab){ setView(tab.dataset.view); return; }
+  if(e.target.closest('[data-ws-term],[data-ws-sftp]')) return;
+  const card=e.target.closest('[data-open-node]');
+  if(card){ setView(card.dataset.openNode); return; }
+  const ka=e.target.closest('[data-kill-act]');
+  if(ka){
+    const a = window._actMap?.get(ka.dataset.killAct);
+    if (a) {
+      const pids = [...a.pids].sort((x, y) => x - y);
+      ask({
+        title: `⚠️ 停止任务：${esc(a.label)}`,
+        desc: '仅结束该业务任务及其子进程，绝不影响系统服务或远程连接。',
+        detail: `用户 ${a.user} · ${a.detail || ''}（共 ${pids.length} 个进程）`,
+        force: true,
+        cmd: f => `kill -${f ? 'KILL' : 'TERM'} ${pids.join(' ')}`,
+        body: {action: 'kill_group', target: pids},
+      });
+    }
+    return;
+  }
+  const k=e.target.closest('[data-kill]'), dk=e.target.closest('[data-dk]'), tk=e.target.closest('[data-tk]');
+  if(k){ const pid=+k.dataset.kill, r=(window._rows||[]).find(x=>x.pid===pid)||{};
+    ask({title:'⚠️ 结束进程 '+pid, desc:'将向该进程发送终止信号。正在运行的训练或推理任务会中断，未保存的数据可能丢失。', detail:`用户 ${r.user||'?'} · ${r.cmd||''}`,
+      force:true, cmd:f=>`kill -${f?'KILL':'TERM'} ${pid}`, body:{action:'kill',target:pid}}); }
+  if(dk){ const a=dk.dataset.dk, n=dk.dataset.n, sc=dk.dataset.sc||'', zh={stop:'停止',start:'启动',restart:'重启'}[a];
+    ask({title:`${a==='start'?'▶':'⚠️'} ${zh}容器 ${esc(n)}`, desc: a==='start'?'将启动该容器。':'容器内正在运行的服务会中断。',
+      cmd:()=>sc==='system'?`sg docker -c "docker --context default ${a} ${n}"`:`docker ${a} ${n}`, body:{action:'docker_'+a,target:n,scope:sc}}); }
+  if(tk){ const n=tk.dataset.tk; ask({title:'⚠️ 关闭 tmux 会话 '+esc(n), desc:'会话中运行的所有程序都会被结束。', cmd:()=>`tmux kill-session -t ${n}`, body:{action:'tmux_kill',target:n}}); }
+});
+$('#manageToggle').onclick=()=>{ managing=!managing; document.body.classList.toggle('managing',managing); $('#manageToggle').classList.toggle('on',managing);
+  $('#manageLbl').textContent=managing?'管理模式':'只读模式';
+  if(managing){ toast('已开启管理模式：可在「谁在做什么」直接安全停止任务，系统进程已加锁保护'); } };
+$('#procSort').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; procSort=b.dataset.k; [...$('#procSort').children].forEach(x=>x.classList.toggle('on',x===b)); render(); };
+$('#procSearch').oninput=()=>render();
+
+let seeded=false;
+function seedAll(srvs){
+  for (const s of srvs||[]) {
+    const h = getH(s.server);
+    for (const p of s.history||[]) {
+      push(h.cpu,p.cpu); push(h.mem,p.mem); push(h.rx,p.rx); push(h.tx,p.tx); push(h.load,p.load);
+      const ks=Object.keys(p.gpuU||{}); push(h.gpu,ks.length?ks.reduce((a,k)=>a+p.gpuU[k],0)/ks.length:0);
+      push(h.vram,ks.length?ks.reduce((a,k)=>a+p.gpuM[k],0)/ks.length:0);
+      for(const k of ks){ (h.gpuU[k]??=[]); (h.gpuM[k]??=[]); push(h.gpuU[k],p.gpuU[k]); push(h.gpuM[k],p.gpuM[k]); }
+      lastTsMap.set(s.server, p.ts);
+    }
+  }
+}
+async function poll(){
+  try{ state=await fetch('/api/state'+(seeded?'':'?history=1'),{cache:'no-store'}).then(r=>r.json()); interval=state.interval||3;
+    { const d=(activeSrvObj()||state.servers?.[0])?.data; if(d?.ts) skew = Date.now()/1000 - d.ts; }
+    if(!seeded && state.servers?.some(s=>s.data)){ seedAll(state.servers); seeded=true; }
+    render(); }
+  catch(e){ $('#dot').className='dot off'; $('#statusText').textContent='本地服务未就绪';
+    const b=$('#banner'); b.className='banner show'; b.textContent='本地后台服务未响应，请关闭窗口后重新打开「服务器监控」。'; }
+  setTimeout(poll, Math.max(1000, interval*1000));
+}
+// ---------- Onboarding Setup Wizard & Server Manager ----------
+let wizStep = 1;
+let wizCfg = { servers: [], interval: 3, port: 18765, configPath: '~/.server-monitor/config.json', hasSsh: true, platform: 'darwin' };
+let wizSshHosts = [];
+let wizOsTab = 'mac';
+let wizAutoOpened = false;
+
+async function loadWizData(){
+  try {
+    const [cfg, sh] = await Promise.all([
+      fetch('/api/config', {cache:'no-store'}).then(r=>r.json()),
+      fetch('/api/ssh-hosts', {cache:'no-store'}).then(r=>r.json()).catch(()=>({hosts:[]})),
+    ]);
+    wizCfg = cfg;
+    wizSshHosts = sh.hosts || [];
+    if (cfg.platform === 'win32') wizOsTab = 'win';
+    else if (cfg.platform === 'linux') wizOsTab = 'linux';
+    else wizOsTab = 'mac';
+    const pathEl = $('#wizCfgPath');
+    if (pathEl && cfg.configPath) pathEl.textContent = cfg.configPath;
+    if (cfg.isFirstRun && !wizAutoOpened) {
+      wizAutoOpened = true;
+      openWizard(1);
+    }
+  } catch(_) {}
+}
+
+window.openWizard = async function(step = 1){
+  await loadWizData();
+  wizStep = step;
+  $('#wizardModal').classList.add('show');
+  renderWizard();
+};
+
+function closeWizard(){
+  $('#wizardModal').classList.remove('show');
+}
+
+$('#openGuideBtn').onclick = () => openWizard(1);
+$('#openServersBtn').onclick = () => openWizard(3);
+$('#wizCloseBtn').onclick = closeWizard;
+$('#wizardModal').onclick = e => { if (e.target.id === 'wizardModal') closeWizard(); };
+$('#wizStepsBar').onclick = e => {
+  const s = e.target.closest('[data-wstep]');
+  if (s) { wizStep = Number(s.dataset.wstep); renderWizard(); }
+};
+$('#wizPrevBtn').onclick = () => { if (wizStep > 1) { wizStep--; renderWizard(); } };
+$('#wizNextBtn').onclick = async () => {
+  if (wizStep === 3) {
+    await saveWizConfig();
+  }
+  if (wizStep < 4) { wizStep++; renderWizard(); }
+  else closeWizard();
+};
+
+function cmdBlockHtml(cmd){
+  return `<div class="cmd-block"><span>${esc(cmd)}</span><button class="cmd-copy" data-copy-cmd="${esc(cmd)}">复制</button></div>`;
+}
+
+function renderWizard(){
+  document.querySelectorAll('#wizStepsBar .wiz-step').forEach(el => {
+    el.classList.toggle('on', Number(el.dataset.wstep) === wizStep);
+  });
+  $('#wizPrevBtn').style.visibility = wizStep === 1 ? 'hidden' : 'visible';
+  $('#wizNextBtn').textContent = wizStep === 3 ? '保存配置并下一步 →' : (wizStep === 4 ? '完成，开始监控 ✓' : '下一步 →');
+
+  const body = $('#wizBody');
+  if (wizStep === 1) {
+    const sshWarn = wizCfg.hasSsh === false
+      ? `<div class="wiz-test-res err" style="display:block;margin-bottom:12px">⚠️ 检测到本机尚未安装 OpenSSH 客户端（未找到 ssh 命令）。请先安装 OpenSSH 后再连接服务器。</div>`
+      : '';
+    body.innerHTML = `${sshWarn}
+      <p style="margin-top:0">欢迎使用 <b>Server Monitor</b>！这是一款轻量级、跨平台的服务器与算力监控面板，专为个人开发者、实验室和团队设计。</p>
+      <div class="wiz-cards">
+        <div class="wiz-card"><h4>🔌 免在服务器装插件（Agentless）</h4><p>通过本机 SSH 实时推送只读采集脚本，不用在远程服务器上配置后台服务或开放额外端口。</p></div>
+        <div class="wiz-card"><h4>🎮 全硬件兼容</h4><p>支持 NVIDIA 显卡（单卡/多卡）、华为昇腾 NPU、Jetson 开发板、Linux 服务器与 Windows 电脑。</p></div>
+        <div class="wiz-card"><h4>💻 全电脑平台适配</h4><p>仅依赖 Python 3 标准库，零第三方依赖，支持 macOS、Windows 10/11 与 Linux 直接运行。</p></div>
+        <div class="wiz-card"><h4>🔒 纯本地运行、零隐私泄露</h4><p>所有配置和监控数据仅保存在你的本机，不经过任何第三方云端服务器。</p></div>
+      </div>
+      <p style="color:var(--sub);margin-bottom:0">接下来只需 <b>2 分钟</b>：配置 SSH 免密登录 → 添加你的服务器 → 测试连通并开始监控。</p>`;
+  } else if (wizStep === 2) {
+    const cmds = {
+      mac: {
+        gen: 'ssh-keygen -t ed25519 -C "server-monitor"',
+        copy: 'ssh-copy-id 用户名@服务器IP',
+        test: 'ssh 用户名@服务器IP "hostname && nvidia-smi -L"',
+      },
+      win: {
+        gen: 'ssh-keygen -t ed25519 -C "server-monitor"',
+        copy: 'type $env:USERPROFILE\\.ssh\\id_ed25519.pub | ssh 用户名@服务器IP "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"',
+        test: 'ssh 用户名@服务器IP "hostname"',
+      },
+      linux: {
+        gen: 'ssh-keygen -t ed25519 -C "server-monitor"',
+        copy: 'ssh-copy-id 用户名@服务器IP',
+        test: 'ssh 用户名@服务器IP "hostname && nvidia-smi -L"',
+      }
+    }[wizOsTab];
+    body.innerHTML = `
+      <p style="margin-top:0">因为监控程序会在后台自动拉取数据，<b>目标服务器需要支持本机 SSH 免密登录</b>（如果你平时在终端输入 <code>ssh 别名</code> 已经不需要输密码，可直接跳到第 3 步）。</p>
+      <div class="wiz-tabs">
+        <button class="${wizOsTab==='mac'?'on':''}" data-ostab="mac">macOS</button>
+        <button class="${wizOsTab==='win'?'on':''}" data-ostab="win">Windows (PowerShell)</button>
+        <button class="${wizOsTab==='linux'?'on':''}" data-ostab="linux">Linux</button>
+      </div>
+      <b>1. 生成本机 SSH 密钥（已有密钥可跳过，一路回车即可）：</b>
+      ${cmdBlockHtml(cmds.gen)}
+      <b>2. 将公钥复制到你的服务器（输入最后一次密码）：</b>
+      ${cmdBlockHtml(cmds.copy)}
+      <b>3. 验证免密登录是否成功（不再提示输密码即成功）：</b>
+      ${cmdBlockHtml(cmds.test)}
+      <details style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid var(--line)">
+        <summary style="cursor:pointer;font-weight:600;color:var(--text)">🪟 如果要监控的是 Windows 电脑，怎么开启 SSH？</summary>
+        <div style="margin-top:8px;color:var(--sub);font-size:12.5px">在被监控的 Windows 电脑上，以<b>管理员身份</b>打开 PowerShell 执行：</div>
+        ${cmdBlockHtml('Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0\nStart-Service sshd\nSet-Service -Name sshd -StartupType Automatic')}
+        <div style="color:var(--sub);font-size:12px">然后将本机 <code>id_ed25519.pub</code> 公钥内容追加到 Windows 被控端的 <code>C:\\ProgramData\\ssh\\administrators_authorized_keys</code>（管理员用户）或 <code>~/.ssh/authorized_keys</code>。</div>
+      </details>`;
+  } else if (wizStep === 3) {
+    const chipsHtml = wizSshHosts.length
+      ? `<div style="margin-bottom:10px"><div style="font-size:12.5px;color:var(--sub);margin-bottom:4px">✨ 自动检测到本机 <code>~/.ssh/config</code> 中的主机（点击一键填入）：</div>
+         <div class="ssh-chips">${wizSshHosts.map(h => `<button class="ssh-chip" data-pick-ssh="${esc(h.alias)}" data-pick-ip="${esc(h.hostname||'')}">+ ${esc(h.alias)}${h.hostname?` (${esc(h.hostname)})`:''}</button>`).join('')}</div></div>`
+      : '';
+    const srvItems = (wizCfg.servers || []).length
+      ? wizCfg.servers.map((s, i) => `
+          <div class="wiz-srv-item">
+            <div class="wiz-srv-meta">
+              <b>${esc(s.name)}</b>
+              <span>SSH: <code>${esc(s.ssh)}</code>${s.ip?` · IP: ${esc(s.ip)}`:''} · ${s.os==='windows'?'Windows':'Linux'} · ${(s.kind||'gpu').toUpperCase()}${s.gpuHint?` · ${esc(s.gpuHint)}`:''}</span>
+            </div>
+            <button class="wiz-btn danger" data-del-srv="${i}">移除</button>
+          </div>`).join('')
+      : `<div style="padding:14px;text-align:center;color:var(--sub);border:1px dashed var(--line);border-radius:10px;font-size:12.5px">暂未添加服务器，请在上方填写信息并点击「添加到列表」。</div>`;
+
+    body.innerHTML = `
+      ${chipsHtml}
+      <div class="wiz-form">
+        <label>显示名称（自定义）<input id="wfName" placeholder="例如：实验室 GPU-1"></label>
+        <label>SSH 连接目标（必填）<input id="wfSsh" placeholder="例如：root@192.168.1.100 或 ssh别名"></label>
+        <label>服务器系统
+          <select id="wfOs"><option value="linux">Linux / Ubuntu / Jetson / 昇腾</option><option value="windows">Windows 10 / 11 (OpenSSH)</option></select>
+        </label>
+        <label>硬件类型
+          <select id="wfKind"><option value="gpu">NVIDIA GPU 服务器</option><option value="npu">华为昇腾 / 边缘 NPU</option><option value="cpu">通用 CPU 服务器</option></select>
+        </label>
+        <label>展示 IP（可选，用于界面标注）<input id="wfIp" placeholder="例如：192.168.1.100"></label>
+        <label>显卡 / 硬件备注（可选，测试连接可自动识别）<input id="wfHint" placeholder="例如：4×RTX 4090"></label>
+        <label>SSH 端口（可选，默认 22）<input id="wfPort" type="number" min="1" max="65535" placeholder="22"></label>
+        <label>SSH 密码（可选，免密登录则留空，仅保存在本机）<input id="wfPass" type="password" placeholder="留空则使用 SSH 密钥 / 连接时输入"></label>
+        <label class="full">分组标签（可选，用于终端侧栏分组）<input id="wfGroup" placeholder="例如：GPU集群 / 生产环境 / 开发板"></label>
+        <div class="wiz-form-actions">
+          <button class="wiz-btn" id="wfTestBtn">🔍 测试 SSH 连接</button>
+          <button class="wiz-btn primary" id="wfAddBtn">➕ 添加到监控列表</button>
+          <span style="margin-left:auto;font-size:12px;color:var(--sub)">刷新间隔：<input id="wfInterval" type="number" min="1" max="30" value="${wizCfg.interval||3}" style="width:54px;padding:4px 6px"> 秒</span>
+        </div>
+        <div class="wiz-test-res" id="wfTestRes"></div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <b>已配置服务器（${(wizCfg.servers||[]).length} 台）</b>
+        <button class="wiz-btn primary" id="wfSaveNowBtn" style="padding:6px 12px;font-size:12.5px">💾 立即保存并生效</button>
+      </div>
+      <div class="wiz-srv-list">${srvItems}</div>`;
+  } else if (wizStep === 4) {
+    body.innerHTML = `
+      <p style="margin-top:0">配置已完成！下面是 30 秒快速上手指南，随时可以点击右上角 <b>「📖 使用引导」</b> 重新打开：</p>
+      <div class="wiz-cards">
+        <div class="wiz-card"><h4>🗺️ 集群总览 & 单机详情</h4><p>默认展示全部服务器的卡片总览，一眼看出哪台机器有空闲显卡；点击任意卡片即可进入单机详情页。</p></div>
+        <div class="wiz-card"><h4>👀 一眼看懂「谁在做什么」</h4><p>自动将复杂的命令行翻译为易懂的任务卡片（模型训练、推理服务、ComfyUI 进度等），不再对着 <code>python3</code> 抓瞎。</p></div>
+        <div class="wiz-card"><h4>🙈 一键隐藏 IP（录屏防泄露）</h4><p>点击顶部「隐藏 IP」按钮即可瞬间打码界面中所有 IP 地址，方便截图分享或录制教程。</p></div>
+        <div class="wiz-card"><h4>🛡️ 安全管理模式</h4><p>默认「只读模式」防止误触；开启「管理模式」后可结束任务进程或启停 Docker 容器，每次操作前均有二次确认并记录本地审计日志。</p></div>
+      </div>
+      <p style="color:var(--sub);margin-bottom:0">提示：配置文件已保存在本机 <code>${esc(wizCfg.configPath||'~/.server-monitor/config.json')}</code>，后续增删服务器点击顶部 <b>「⚙️ 管理服务器」</b> 即可实时生效。</p>`;
+  }
+}
+
+async function saveWizConfig(){
+  const ivEl = $('#wfInterval');
+  if (ivEl) wizCfg.interval = Math.max(1, Math.min(30, Number(ivEl.value) || 3));
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ servers: wizCfg.servers || [], interval: wizCfg.interval || 3 }),
+    }).then(x => x.json());
+    if (r.ok) {
+      toast('✓ 服务器配置已保存并立即生效');
+      seeded = false;
+      poll();
+    } else {
+      toast('✗ 保存失败：' + (r.msg || ''), true);
+    }
+  } catch (e) {
+    toast('✗ 保存请求失败：' + e, true);
+  }
+}
+
+$('#wizBody').addEventListener('click', async e => {
+  const cp = e.target.closest('[data-copy-cmd]');
+  if (cp) {
+    try { await navigator.clipboard.writeText(cp.dataset.copyCmd); cp.textContent = '已复制 ✓'; setTimeout(()=>cp.textContent='复制', 1500); }
+    catch(_) { toast('请手动选中命令复制'); }
+    return;
+  }
+  const ot = e.target.closest('[data-ostab]');
+  if (ot) { wizOsTab = ot.dataset.ostab; renderWizard(); return; }
+
+  const pick = e.target.closest('[data-pick-ssh]');
+  if (pick) {
+    $('#wfName').value = pick.dataset.pickSsh;
+    $('#wfSsh').value = pick.dataset.pickSsh;
+    if (pick.dataset.pickIp) $('#wfIp').value = pick.dataset.pickIp;
+    $('#wfTestRes').className = 'wiz-test-res';
+    return;
+  }
+
+  const del = e.target.closest('[data-del-srv]');
+  if (del) {
+    wizCfg.servers.splice(Number(del.dataset.delSrv), 1);
+    renderWizard();
+    return;
+  }
+
+  if (e.target.id === 'wfTestBtn') {
+    const ssh = ($('#wfSsh').value || '').trim();
+    const osVal = $('#wfOs').value;
+    const portVal = ($('#wfPort')?.value || '').trim();
+    const passVal = ($('#wfPass')?.value || '');
+    const resEl = $('#wfTestRes');
+    resEl.className = 'wiz-test-res ok';
+    resEl.textContent = '⏳ 正在测试 SSH 连接与硬件探测，请稍候…';
+    try {
+      const payload = { ssh, os: osVal };
+      if (portVal) payload.port = Number(portVal);
+      if (passVal) payload.password = passVal;
+      const r = await fetch('/api/test-ssh', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      }).then(x => x.json());
+      resEl.className = 'wiz-test-res ' + (r.ok ? 'ok' : 'err');
+      resEl.textContent = (r.ok ? '✓ ' : '✗ ') + r.msg;
+      if (r.ok) {
+        if (!$('#wfName').value.trim() && r.hostname) $('#wfName').value = r.hostname;
+        if (!$('#wfHint').value.trim() && r.gpuHint) $('#wfHint').value = r.gpuHint;
+        if (r.kind) $('#wfKind').value = r.kind;
+      }
+    } catch (err) {
+      resEl.className = 'wiz-test-res err';
+      resEl.textContent = '✗ 测试请求失败：' + err;
+    }
+    return;
+  }
+
+  if (e.target.id === 'wfAddBtn') {
+    const ssh = ($('#wfSsh').value || '').trim();
+    if (!ssh) { toast('请先填写 SSH 连接目标', true); return; }
+    const name = ($('#wfName').value || '').trim() || ssh;
+    const entry = {
+      name,
+      ssh,
+      ip: ($('#wfIp').value || '').trim(),
+      gpuHint: ($('#wfHint').value || '').trim(),
+      kind: $('#wfKind').value || 'gpu',
+    };
+    if ($('#wfOs').value === 'windows') entry.os = 'windows';
+    const portVal = ($('#wfPort')?.value || '').trim();
+    if (portVal && Number(portVal) !== 22) entry.port = Number(portVal);
+    const passVal = ($('#wfPass')?.value || '');
+    if (passVal) entry.password = passVal;
+    const grpVal = ($('#wfGroup')?.value || '').trim();
+    if (grpVal) entry.group = grpVal;
+    wizCfg.servers = wizCfg.servers || [];
+    wizCfg.servers.push(entry);
+    renderWizard();
+    toast(`已添加「${name}」，记得点击「保存」生效`);
+    return;
+  }
+
+  if (e.target.id === 'wfSaveNowBtn') {
+    await saveWizConfig();
+    return;
+  }
+});
+
+window.OpenXTermBridge = {
+  toast,
+  maskIpText,
+  isHideIp: () => hideIp,
+  setView,
+  openWizard: window.openWizard,
+};
+$('#detailOpenTermBtn').onclick = () => {
+  const cur = activeSrvObj();
+  if (cur && window.OpenXTermWorkspace) window.OpenXTermWorkspace.openTerminal(cur.server);
+};
+$('#detailOpenSftpBtn').onclick = () => {
+  const cur = activeSrvObj();
+  if (cur && window.OpenXTermWorkspace) window.OpenXTermWorkspace.openTerminal(cur.server, { withSftp: true });
+};
+
+addEventListener('resize',()=>render());
+loadWizData();
+poll();
+</script>
+<script src="/ui/vendor/xterm.min.js"></script>
+<script src="/ui/vendor/addon-fit.min.js"></script>
+<script src="/ui/vendor/addon-web-links.min.js"></script>
+<script src="/ui/workspace.js"></script>
+<script src="/ui/flight.js"></script>
+</body>
+</html>

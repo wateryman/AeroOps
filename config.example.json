@@ -1,0 +1,28 @@
+{
+  "servers": [
+    {
+      "name": "GPU-Node-01",
+      "ssh": "ubuntu@192.0.2.10",
+      "ip": "192.0.2.10",
+      "gpuHint": "4×RTX 4090",
+      "kind": "gpu"
+    },
+    {
+      "name": "Ascend-NPU-01",
+      "ssh": "ascend-box",
+      "ip": "192.0.2.20",
+      "gpuHint": "Ascend NPU",
+      "kind": "npu"
+    },
+    {
+      "name": "Windows-Workstation",
+      "ssh": "admin@192.0.2.30",
+      "ip": "192.0.2.30",
+      "gpuHint": "1×RTX 4070",
+      "kind": "gpu",
+      "os": "windows"
+    }
+  ],
+  "interval": 3,
+  "port": 18765
+}

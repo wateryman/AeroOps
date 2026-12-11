@@ -1,0 +1,2 @@
+paramiko>=3.0.0
+pywinpty>=2.0.0; sys_platform == "win32"

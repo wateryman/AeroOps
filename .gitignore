@@ -1,0 +1,19 @@
+# Local user configs & logs (never commit personal server info)
+config.json
+missions.json
+snippets.json
+.data/
+*.log
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
